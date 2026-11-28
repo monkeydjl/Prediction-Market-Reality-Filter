@@ -1,5 +1,36 @@
 name: CI
 
+# Pinned action versions, and what the Node 20 warning means.
+#
+# Every `uses:` is pinned to a major tag, so patch releases arrive on their own
+# and a major bump is a deliberate edit. Since 2025-09-19 GitHub deprecates the
+# Node 20 runtime for actions, which now adds one warning annotation **per job**
+# naming the Node 20 actions that job used. Five annotations is therefore the
+# steady state, not five problems: run 46166026337 (2026-11-29, 52bf44f) has
+# all five jobs green with nothing else in ANNOTATIONS, and the actions still
+# execute -- they are forced onto Node 24.
+#
+# The right-hand column is the first major verified to declare
+# `runs.using: node24`, read on 2026-11-29 with
+# `gh api repos/<owner>/<repo>/contents/action.yml?ref=<tag>`. Do not infer it
+# from the major number: setup-python@v5 is node20 and v6 is the node24 one,
+# while setup-node jumps at v5. The number is a coincidence of each repo's
+# release history, not a rule.
+#
+#   actions/checkout@v4            -> v5
+#   actions/setup-python@v5        -> v6
+#   actions/setup-node@v4          -> v5
+#   docker/build-push-action@v6    -> v7
+#   docker/setup-buildx-action@v3  -> v4
+#   gitleaks/gitleaks-action@v2    -> v3
+#
+# A bump is not a rename. A major tag may add or rename inputs, so read that
+# action's release notes and watch the job it runs in -- a green run proves the
+# inputs were accepted, not that the step still does what it did. When a `uses:`
+# moves to a node24 major, delete its line here; when the list empties, delete
+# this block. Nothing asserts any of this: it is a warning by construction, so
+# it will not fail a build to remind you.
+
 # An unfiltered `push:` alongside `pull_request:` runs the whole matrix twice
 # for every PR commit — the branch push fires one set and the PR fires an
 # identical set against the same tree, which cost an extra ~7.5 min backend

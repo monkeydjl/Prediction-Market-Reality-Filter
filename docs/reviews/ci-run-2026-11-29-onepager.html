@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CI 结论摘要 — run 46166026337</title>
+<style>
+  @page { size: A4; margin: 12mm 13mm; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+    color: #14181f;
+    background: #fff;
+    font-size: 13px;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  .sheet { width: 184mm; margin: 0 auto; padding: 10mm 0 6mm; }
+  header { border-bottom: 2px solid #14181f; padding-bottom: 6px; margin-bottom: 10px; }
+  h1 { font-size: 21px; margin: 0 0 3px; letter-spacing: -0.2px; }
+  .meta { font-size: 11px; color: #5b6472; font-variant-numeric: tabular-nums; }
+  .meta code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 10px; color: #14181f; }
+
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin: 0 0 11px; }
+  .kpi { border: 1px solid #d8dee6; border-left: 3px solid #14181f; padding: 5px 7px; }
+  .kpi.ok { border-left-color: #1c7c4a; }
+  .kpi .n { font-size: 18px; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -0.3px; }
+  .kpi .l { font-size: 10px; color: #5b6472; margin-top: 1px; }
+
+  h2 { font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.7px; color: #5b6472;
+       margin: 12px 0 5px; font-weight: 650; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th { text-align: left; font-weight: 650; color: #5b6472; font-size: 9.5px; text-transform: uppercase;
+       letter-spacing: 0.5px; border-bottom: 1px solid #c9d1db; padding: 3px 6px 3px 0; }
+  td { border-bottom: 1px solid #e6eaf0; padding: 4px 6px 4px 0; vertical-align: top; }
+  td.job { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 11.5px; white-space: nowrap; }
+  td.dur { font-variant-numeric: tabular-nums; white-space: nowrap; color: #333c48; }
+  .tag { display: inline-block; font-size: 9px; font-weight: 650; color: #1c7c4a;
+         border: 1px solid #a8d3bb; background: #f2f9f5; padding: 0 4px; border-radius: 2px; }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 10px;
+         background: #f4f6f9; padding: 0 3px; border-radius: 2px; }
+
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 4px; }
+  .grid4 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; font-size: 11.5px; }
+  .grid4 > div { border-left: 2px solid #c9d1db; padding-left: 7px; }
+  .grid4 .k { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 9.5px;
+              font-weight: 650; color: #1d4ed8; display: inline-block; margin-right: 3px; }
+  .box h2 { margin-top: 8px; }
+  ul { margin: 0; padding-left: 15px; font-size: 11.5px; }
+  li { margin-bottom: 3px; }
+  .recon { margin-top: 10px; border: 1px solid #d8dee6; background: #fafbfc; padding: 8px 10px; font-size: 11.5px; }
+  .recon b { font-variant-numeric: tabular-nums; }
+  footer { margin-top: 12px; padding-top: 6px; border-top: 1px solid #d8dee6;
+           font-size: 10px; color: #6b7481; display: flex; justify-content: space-between; }
+  .flag { color: #9a3412; font-weight: 650; }
+</style>
+</head>
+<body>
+<div class="sheet">
+
+  <header>
+    <h1>CI 结论摘要 — run 46166026337</h1>
+    <div class="meta">
+      提交 <code>52bf44f</code>（推送 <code>ecd294e..52bf44f</code>，4 个）·
+      2026-11-28 16:36:09Z → 16:42:03Z（北京 11-29 00:36–00:42）·
+      <code>WATCH_EXIT=0</code>
+    </div>
+  </header>
+
+  <div class="kpis">
+    <div class="kpi ok"><div class="n">5 / 5</div><div class="l">job 全部 success</div></div>
+    <div class="kpi ok"><div class="n">0</div><div class="l">失败 / 错误用例</div></div>
+    <div class="kpi ok"><div class="n">5m53s</div><div class="l">总耗时（最长 job 即总耗时）</div></div>
+    <div class="kpi"><div class="n">7053</div><div class="l">用例元素数，本地与 CI 相同</div></div>
+  </div>
+
+  <h2>这批提交含什么（4 个，被测的就是它们）</h2>
+  <div class="grid4">
+    <div><span class="k">§53.187</span> <code>_timestamp_bucket</code> 改整秒 UTC，<b>分组键与返回值一起改</b>——只改返回值会让同秒冲突检测静默失效</div>
+    <div><span class="k">§53.188</span> phase9 的私有 <code>_isoformat</code> 撤掉改走 <code>utc_isoformat</code>；<b>旧断言就是那条缺陷写下的样子</b></div>
+    <div><span class="k">§53.189</span> 收口两处潜在：transfermarkt 缓存戳「算了 aware、送的是裸列」、schedule_factors 的零读者死键</div>
+    <div><span class="k">§53.189</span> 普查锚从「名字」换到「动作」：<code>isoformat</code>/<code>strftime</code>/f-string 隐式 <code>str()</code>/<code>default=str</code>，<b>没有第三个缺陷</b></div>
+  </div>
+
+  <h2>五个 job 各自证明了什么</h2>
+  <table>
+    <thead>
+      <tr><th style="width:27%">job</th><th style="width:9%">耗时</th><th>证明了什么</th></tr>
+    </thead>
+    <tbody>
+      <tr>
+        <td class="job">secret-scan</td><td class="dur">9s</td>
+        <td>本次推送的 <b>4 个提交</b>里没有命中 gitleaks 规则的密钥（<code>4 commits scanned.</code>）</td>
+      </tr>
+      <tr>
+        <td class="job">docker-build</td><td class="dur">1m05s</td>
+        <td><code>deploy/Dockerfile</code> 能构建；容器起来后 <code>/api/health → 200</code>、<code>HEAD / → 200 (text/html)</code>，不是 307 去 <code>/docs</code></td>
+      </tr>
+      <tr>
+        <td class="job">Type Sync Check</td><td class="dur">1m44s</td>
+        <td><code>generated-types.ts</code> 与后端模型一致；<b>生成器自身 6 条用例在这里跑</b>（<code>--check</code> 永远走不到「过期判红」那条分支）</td>
+      </tr>
+      <tr>
+        <td class="job">frontend-tests</td><td class="dur">3m34s</td>
+        <td>132 个测试文件全过；源码与测试都过 typecheck；lint 干净；<code>next build</code> 生成 40/40 页</td>
+      </tr>
+      <tr>
+        <td class="job">backend-tests</td><td class="dur">5m53s</td>
+        <td>pip-audit 无已知漏洞；ruff 全绿且<b>扫描集未被窄化</b>；mypy 334 文件零错；<code>7036 passed, 17 skipped</code></td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="recon">
+    <b>本地 9649 与 CI「7036 + 17」不是两个口径，是同一批用例。</b>
+    差额的根因是 6 条具名用例：<code>test_generate_types::TestGenerateTypesScript</code> 在 backend job 里 skip（没装
+    <code>json2ts</code>），改在 Type Sync job 里跑（<code>6 passed</code>）。剩下 11 条是 <code>RUN_LIVE_TESTS</code> 联调。
+    ⇒ <b>7036 + 6 = 7042</b>、<b>17 − 6 = 11</b>；两边 <code>&lt;testcase&gt;</code> 元素数都是 <b>7053</b>。
+    <br>
+    <span class="flag">注意口径：</span>pytest 只在 <code>-q</code> 下才打印「N subtests passed」，CI 命令不带 <code>-q</code>，
+    所以 CI summary 里没有 subtests 那一段——<b>不是没跑，是没报</b>。本地「9649」= 7053 元素 + 2596 subtests，别拿它当 CI 的期望值。
+  </div>
+
+  <div class="cols">
+    <div class="box">
+      <h2>不证明什么（照实说）</h2>
+      <ul>
+        <li><b>历史密钥</b>：gitleaks 只扫本次 4 个提交（<code>--first-parent 1223c48^..52bf44f</code>），更早的看不见。</li>
+        <li><b>生产 env</b>：docker smoke 用它自带的环境变量，<code>API_WRITE_KEY</code> 之类不在 CI 里。</li>
+        <li><b>前端首屏</b>：只证明构建与产物生成，不证明浏览器里的渲染与配色（只能靠浏览器判据）。</li>
+        <li><b>联调</b>：11 条 <code>RUN_LIVE_TESTS</code> 本地与 CI 都跳过。</li>
+      </ul>
+    </div>
+    <div class="box">
+      <h2>待办与状态</h2>
+      <ul>
+        <li><b>未推送</b>：<code>ce4e1ab</code>（ci.yml 注释）、<code>c4d5ec4</code>（CI 报告），本地领先 2 个。</li>
+        <li><b>Node 20 弃用</b>：五个 job 各一条告警，<b>不阻塞</b>；首个 <code>node24</code> 版本已查表写进 ci.yml，<b>本次不升级</b>。</li>
+        <li><b>models 5</b>：pydantic / <code>jsonable_encoder</code> 序列化 <code>datetime</code>，AST 数不到，仍未扫。</li>
+        <li><b>耗时波动</b>：backend 8m22s → 5m53s、docker 1m43s → 1m05s，<b>原因未验</b>，只记观测值。</li>
+      </ul>
+    </div>
+  </div>
+
+  <footer>
+    <span>证据与逐步日志：<code>docs/ops/CI_RUN_2026-11-29.md</code></span>
+    <span>gitleaks 报告：<code>gitleaks-results.sarif.zip</code></span>
+  </footer>
+
+</div>
+</body>
+</html>

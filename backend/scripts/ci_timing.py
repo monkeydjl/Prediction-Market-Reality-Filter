@@ -30,6 +30,14 @@ took 764.57 s against the 294.36-442.46 s CI set, and the tool answered
 machine got slower. There is no way to detect that from the numbers, so keep
 one invocation per population (this repo, 2026-11-29: CI job 294-442 s, local
 full suite 680-765 s).
+
+The spread is a property of the runner, not of the suite. Two consecutive local
+runs of **identical** code took 764.57 s and 763.21 s -- 0.18 % apart -- while
+two CI runs of the same job over near-identical commits took 294.36 s and
+442.46 s, 50 % apart. A band narrowed to fit the local numbers would call
+ordinary runner noise a regression, which is the failure this constant exists to
+prevent; a band widened to swallow everything would guard nothing. Hence one
+constant, calibrated on the noisier population, and used only within it.
 """
 
 from __future__ import annotations

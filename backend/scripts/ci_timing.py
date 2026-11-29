@@ -21,6 +21,15 @@ the spread actually measured, so "it got faster" survives only if it clears the
 noise. It does **not** model tail latency, queue time or cache state, and it
 cannot tell "faster" from "slower" -- the ratio is direction-agnostic on
 purpose, because the thing it guards is the *claim*, not the speed.
+
+**One band, one population.** The band above was measured on GitHub runners. A
+developer machine runs the same suite far slower, so feeding a local run into a
+CI set reports a change that means nothing: on 2026-11-29 the local full suite
+took 764.57 s against the 294.36-442.46 s CI set, and the tool answered
+"beyond the band: worth a look" at 2.60x -- a false signal, since no single
+machine got slower. There is no way to detect that from the numbers, so keep
+one invocation per population (this repo, 2026-11-29: CI job 294-442 s, local
+full suite 680-765 s).
 """
 
 from __future__ import annotations

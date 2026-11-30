@@ -24480,3 +24480,107 @@ service（`test_service_timestamp_wire`）、sport-markets 四条（`test_sport_
   而审计文档里没有 §53.190 是**故意的**，不是漏写。
 
 **本节行数**：正文 **+123/−0**，连本段共 **+126/−0**；审计文档已入库 **+24371/−15**，加本节 **+24497/−15**。
+
+## §53.192 81 条裸注解按家族点一遍：1104 个时间戳，0 个没 offset
+
+§53.191 把「声明得出 `datetime` 字段的响应模型」钉住了，同时留下一条：**81 条路由的
+`response_model` 是裸注解**（`dict[str, Any]` 63、`dict` 12、`list[dict]` 4、`list[str]` 1、
+`dict[str, str]` 1），声明不了字段，所以清单兜不住它们。本节把这 81 条按家族过一遍。
+
+### 一、三种看法，只有一种看得到线上
+
+同一个问题「这个 body 里有没有时间戳、有没有 offset」，四种工具给的答案不一样：
+
+| 看法 | 能看到什么 | 看不到什么 |
+|---|---|---|
+| `grep isoformat` | 源码里字面量的调用 | 值由 encoder 渲染的（§53.183）、docstring（§53.191） |
+| AST | 调用形状 | 同上 |
+| 路由表 `response_model` | 声明出来的字段 | 裸注解（81 条）、闭包外多写的键 |
+| **打一次**（`TestClient` + 递归扫 ISO 形状） | **线上的 body** | 没 fixture 时什么也看不到；flag 关着时看到 503 |
+
+所以本节的主证据是第四种：读 TSV 里的 81 条路由，逐条 GET（唯一那批 POST 跳过），把 body 递归
+扫一遍 ISO 形状，再对每个串 `fromisoformat` 看 `tzinfo`。
+
+**这不是可复现的计数**：探针用的是默认配置，`WORLD_CUP_PREDICTION_DB_FILE` 指向开发库，所以
+「1049 个戳」是那个库的读数，不是仓库的属性。它证明的是「这些响应今天怎么渲染」，不是「永远如此」。
+
+### 二、逐家族
+
+| 家族 | 路由 | 200 | 503 | 404/422 | POST 跳过 | 探针见到的戳 | 线上时区守卫 |
+|---|---|---|---|---|---|---|---|
+| `predictions` | 15 | 2 | 9 | 0 | 4 | 0 | **2 条**（`history`、`history/{id}`） |
+| `world_cup_analytics` | 12 | 6 | 0 | 1 | 5 | **55** | 无 |
+| `quality_metrics` | 9 | 9 | 0 | 0 | 0 | **1049** | 无 |
+| `sport_markets` | 8 | 0 | 5 | 1 | 2 | 0 | **4 条**（links / latest / 两条 audit） |
+| `sport_optimization` | 8 | 0 | 4 | 0 | 4 | 0 | **1 条**（live-evidence） |
+| `futures` | 5 | 0 | 5 | 0 | 0 | 0 | 无 |
+| `review_queue` | 5 | 2 | 0 | 2 | 1 | 0 | 无 |
+| `sport_edges` | 4 | 0 | 3 | 0 | 1 | 0 | 无 |
+| `sport_settlements` | 4 | 0 | 3 | 0 | 1 | 0 | **3 条**（calibrations / history / {match_id}） |
+| `betting` | 3 | 2 | 0 | 1 | 0 | 0 | 无 |
+| `sport_recommendations` | 3 | 0 | 3 | 0 | 0 | 0 | 无 |
+| `sport_odds` | 2 | 0 | 2 | 0 | 0 | 0 | 无（**store 层有**） |
+| `llm` / `realtime` / `main` | 3 | 2 | 0 | 0 | 1 | 0 | 无 |
+| **合计** | **81** | **23** | **34** | **5** | **19** | **1104** | **10 条** |
+
+### 三、三条结论
+
+**一、1104 个戳，0 个没 offset。** 有戳的只有两个家族：`quality_metrics`（anomalies 3、
+fixture-freshness 1、model-artifacts 4、prediction-consistency 1、summary 40、timeseries 1000）
+与 `world_cup_analytics`（repair-plan 2、post-match/runs 2、reconcile/runs 20、result-consistency 9、
+result-fact/runs 2、tournament-simulation 20）。逐个 `fromisoformat` 后 `tzinfo` 都非空。
+
+**二、这两个家族恰好是最没人守的。** 21 条路由、1104 个戳，线上时区守卫**一条都没有** ——
+`quality_metrics` 的 9 条、`world_cup_analytics` 的 12 条都不在四个 wire 测试的名单里。它们今天对，
+是因为 `world_cup_quality_service` / `world_cup_result_consistency_service` 里那些
+`utc_isoformat` 调用；**没有任何测试会在这个习惯断掉时变红**。这是本节唯一值得动手的缺口。
+
+**三、34 条 503 不是「安全」。** 六个家族（futures 5、sport_edges 3、sport_markets 5、sport_odds 2、
+sport_optimization 4、sport_recommendations 3、sport_settlements 3、predictions 9）在默认配置下
+只答 503。§53.184 已经记过一次：**「功能没开」的 503 与「没有这条路由」在响应上是同一个东西**，
+所以探针在这里等于没探头。它们的现状是**未知**，不是「验过没问题」。
+
+### 四、一处看着像缺陷、其实不是
+
+`world_cup_analytics:145`：
+
+```python
+        kickoff = _parse_fixture_kickoff(fixture.get("kickoff_utc"))
+        ...
+                "kickoff_utc": kickoff.isoformat(),
+```
+
+裸 `.isoformat()`，形状与 §53.185 那批一模一样。但 `_parse_fixture_kickoff`（83 行）在返回前已经
+归一：naive 走 `replace(tzinfo=timezone.utc)`、aware 走 `astimezone`。**这是「命中 ≠ 缺陷」的第三例**
+（§53.183 的排序键、§53.185 的 `pipeline:797`）。判据是**读一行上下文**，不是读调用形状。
+
+### 五、我自己的口径错了三次
+
+「测试到路由」这一步，我先得到 **3**，再得到 **8**，最后才是 **10**：
+
+| 版本 | 错在哪 | 少算了谁 |
+|---|---|---|
+| 第一版 | 只认 `ast.Constant` 路径字面量 | 用 f-string 拼 URL 的（`f"/api/sport-markets/links/{link['id']}/audit"`） |
+| 第二版 | 拿了 f-string，却只把 `{…}` 归一成 `*` | 路由模板的 `{match_id}` 与测试里的具体 `m1` 归一不到一起 |
+| 第三版 | 改成两边都转正则、且剥掉 `?query` | —— 得到 10 条 |
+
+第二版尤其危险：它给出的数**比第一版还少**（8 < 10），因为归一把本来能对上的也对不上了。
+**同一个问题两次「修完更差」，说明判据本身该换个方向**（从「字符串相等」换成「模式匹配」），
+而不是继续调字符串。
+
+### 门
+
+本节只普查不动手（同 §53.185）：没有代码改动，四个门无新内容可看。审计文档自身仍是纯 CRLF。
+
+### 未决
+
+- **`quality_metrics` 与 `world_cup_analytics` 的线上守卫**：这是本节唯一明确该补的东西。补法是
+  把 §53.183 的递归扫描搬进来（读 `body`、断言每个 ISO 形状 `tzinfo` 非空），外加一条「body 里真的
+  有戳」的防空转断言 —— 而后者需要一个能把戳喂进去的 fixture，两个家族都已有测试文件，得先看它们的
+  夹具够不够。
+- **34 条 503 的六个家族**：要验就得逐条打开 flag 并造数据，成本远高于本节；§53.184 已经为
+  kernel 那一族付过一次，剩下的按需。
+- **`sport_odds` 只有 store 层守卫**（`test_the_offset_comes_from_the_store_not_the_column`），
+  线上靠 store 把值预格式化成字符串透传。这不是缺口，是**另一种覆盖方式**，记在这里免得下次被当成漏。
+
+**本节行数**：正文 **+101/−0**，连本段共 **+104/−0**；审计文档已入库 **+24497/−15**，加本节 **+24601/−15**。

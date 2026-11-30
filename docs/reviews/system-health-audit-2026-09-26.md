@@ -24584,3 +24584,87 @@ sport_optimization 4、sport_recommendations 3、sport_settlements 3、predictio
   线上靠 store 把值预格式化成字符串透传。这不是缺口，是**另一种覆盖方式**，记在这里免得下次被当成漏。
 
 **本节行数**：正文 **+101/−0**，连本段共 **+104/−0**；审计文档已入库 **+24497/−15**，加本节 **+24601/−15**。
+
+## §53.193 给那两个家族补上线上守卫：6 条用例、9 个 subtest
+
+§53.192 的未决第一条写着：`quality_metrics` 9 条、`world_cup_analytics` 12 条，一共 1104 个时间戳发出去，
+**线上时区守卫是零**。本节补上。
+
+### 一、补在哪、补几条
+
+| 家族 | 文件 | 用例 | 覆盖的路由 |
+|---|---|---|---|
+| `quality_metrics` | `tests/test_quality_metrics.py::TestQualityMetricsStampsCarryOffset` | 3 条（其中一条带 5 个 subtest） | `summary` / `timeseries` / `anomalies` / `fixture-freshness` / `prediction-consistency` |
+| `world_cup_analytics` | `tests/test_world_cup_analytics_routes.py` | 3 条（一条带 4 个 subtest；另在既有的 tournament 用例里加 3 行） | `result-consistency` / `result-fact-backfill/runs` / `reconcile-scoring/runs` / `post-match-backfill/runs` |
+
+为什么只覆盖 9 条、不是 21 条：`drift` / `report` / `alerts` 在这套夹具下 body 里**没有**时间戳，
+`consistency-repair-plan` 与 `tournament-simulation` 的主路径也不产生戳（要造不一致的比赛数据才会）。
+**扫空 body 的断言什么也不证明**，所以清单只收「夹具造得出戳」的路由，并且每一条的断言里都带一句
+「至少一个戳」——body 空了就红，而不是安静通过。这与 §53.183 那四条路由级的写法一致，只是把
+「递归扫 ISO 形状」换成了更严格的正则前缀（`^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}`）。
+
+### 二、四条变异
+
+| 变异 | 结果 |
+|---|---|
+| M1 `loop_run_store` 退回裸 `started_at`（`datetime.now().isoformat()`） | **两个家族一起红**：qm 3 条、analytics 3 条 |
+| M2 `_parse_fixture_kickoff` 不再归一 naive 值 | 路由级**绿**，函数级**红** —— 见下 |
+| M3 扫描器不再看 `tzinfo` | 正控红（`carries no offset`） |
+| M4 扫描器不再要求「至少一个戳」 | 空 body 正控红（`proves nothing`） |
+
+### 三、M2 第一次没死，而它死于另一个原因
+
+把 `_parse_fixture_kickoff` 的归一分支删掉（改成 `return kickoff`）后，**所有路由测试照绿**。
+原因不是空头，是**那条分支从这条路由不可达**：payload 是 `utc_isoformat(fixture.kickoff_utc)` 生成的
+字符串（`world_cup_analytics:751`），到解析器手里已经带 offset，`tzinfo is None` 永远不成立。
+所以路由级那条断言钉的是「出去的值」，不是「那个分支」。
+
+这修正了 §53.192 §四的一句话。原文写「`_parse_fixture_kickoff` 会先归一」，更准确的是**两道**：
+
+```text
+MatchFixture.kickoff_utc (naive column)
+  -> utc_isoformat(...)            # 第一道：格式化时就挂上 +00:00
+  -> _parse_fixture_kickoff(...)   # 第二道：认得出来的直接 astimezone，认不出的按 UTC 处理
+  -> kickoff.isoformat()           # 裸调用，但拿到的一定是 aware 值
+```
+
+**结论（不是缺陷）不变，理由换了。** 按原话去读会以为「删掉归一就会漏」，实测不会。
+
+补法就是那条函数级用例 `test_a_naive_kickoff_is_stamped_as_utc`：直接喂 naive `datetime`，
+断言 `_parse_fixture_kickoff(naive) == naive.replace(tzinfo=utc)`，再断言
+`issue_details[0]["kickoff_utc"]` 解析后 `tzinfo` 非空。**M2 在这条上死。**
+
+§53.192 的「命中 ≠ 缺陷」判对了一半：它确实不是缺陷，但**判据不是「旁边有个 helper」**，是
+「这条分支今天走不到，因为上游已经把它变成字符串了」。这两句话的可用性差很远。
+
+### 四、两个正控，因为断言有两个失败面
+
+`_assert_stamps_are_zoned` 有两种红法，各配一条正控：
+
+- 喂 `{"at": "2026-06-20T13:00:00"}` → 必须报 `carries no offset`（证明解析真的在看 `tzinfo`）；
+- 喂 `{"items": []}` → 必须报 `proves nothing`（证明「没有戳」不会被当成通过）。
+
+M3 与 M4 分别打死这两条。**没有它们，一个把断言写成 `assert True` 的版本会全绿**——这正是本节
+第一版的形状（M2 未死时我差点就这么收尾了）。
+
+### 门
+
+| 门 | 结果 |
+|---|---|
+| `ruff check .` | All checks passed |
+| `mypy app/` | Success: no issues found in 334 source files |
+| `generate_types --check` | `generated-types.ts is up to date`（无模型改动） |
+| `lint_scan_guard.py` | `[OK] lint scan set matches git: 857 .py files, both directions` |
+| `pytest`（全量） | **`tests=9686 failures=0 errors=0 skipped=11`**：7074 元素、721.92 s（比上一轮 +15 `tests` = +6 元素 +9 subtest，正是本节新增的 6 条用例与 9 个 subtest） |
+
+没有新增测试文件（两个文件都已存在），所以 README 的 `452` 不变。
+
+### 未决
+
+- **9 条里还有 2 条没覆盖**：`consistency-repair-plan` 与 `tournament-simulation` 需要「不一致的比赛
+  数据」才会产出 `issue_details`。它们的戳来自 `kickoff_utc`，而那条链路已经被函数级用例钉住了 ——
+  所以缺口是**路由级**的，不是行为级的。要补得先造一份不一致的夹具。
+- `sport_odds` 仍是 store 层守卫（预格式化字符串透传），不算漏。
+- 34 条 503 家族仍是**未知**（§53.192 §三）。
+
+**本节行数**：正文 **+81/−0**，连本段共 **+84/−0**；审计文档已入库 **+24601/−15**，加本节 **+24685/−15**。

@@ -14,8 +14,10 @@ Covers:
 from __future__ import annotations
 
 import logging
+import re
 import tempfile
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import patch
 
@@ -986,6 +988,96 @@ class RealMetricsRouteTests(unittest.TestCase):
             "Prometheus scraper rejects anything else (audit 53.67)",
         )
         self.assertIn("pmrf_", response.text)
+
+
+# ---------------------------------------------------------------------------
+# Wire stamps (audit 53.192 -> 53.193)
+#
+# All nine ``/api/quality-metrics/*`` routes declare ``response_model=dict[str,
+# Any]``, so no field is enumerable and 53.191's inventory cannot see them. The
+# only surviving evidence is the body itself: every ISO-shaped string in it must
+# parse to an *aware* datetime.
+#
+# Five routes carry a stamp once a scheduler run exists. ``drift`` / ``report`` /
+# ``alerts`` carry none on this fixture, so they are deliberately absent -- a
+# scan over an empty body passes without proving anything, which is why each
+# assertion also requires at least one stamp.
+# ---------------------------------------------------------------------------
+
+_ISO_SHAPED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
+
+def _stamp_strings(payload):
+    """Every ISO-8601-shaped string anywhere in a decoded JSON body."""
+    if isinstance(payload, str):
+        return [payload] if _ISO_SHAPED.match(payload) else []
+    if isinstance(payload, dict):
+        return [s for value in payload.values() for s in _stamp_strings(value)]
+    if isinstance(payload, list):
+        return [s for value in payload for s in _stamp_strings(value)]
+    return []
+
+
+def _assert_stamps_are_zoned(payload, label):
+    """Fail if the body has no stamp, or a stamp that parses to a naive datetime."""
+    stamps = _stamp_strings(payload)
+    assert stamps, f"{label}: no timestamp in the body, so this proves nothing"
+    for stamp in stamps:
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        assert parsed.tzinfo is not None, f"{label}: {stamp} carries no offset"
+
+
+class TestQualityMetricsStampsCarryOffset(unittest.TestCase):
+    """The dict-typed bodies still publish timestamps, and they carry an offset.
+
+    Nothing else guards this: the routes declare ``dict[str, Any]``, so there is
+    no model to enumerate (53.192) and no ``.isoformat()`` call to grep -- the
+    values come from ``loop_run_store`` already formatted as strings.
+    """
+
+    URLS = (
+        "/quality-metrics/summary",
+        "/quality-metrics/timeseries",
+        "/quality-metrics/anomalies",
+        "/quality-metrics/fixture-freshness",
+        "/quality-metrics/prediction-consistency",
+    )
+
+    def _app(self) -> FastAPI:
+        app = FastAPI()
+        app.include_router(quality_metrics_routes.router)
+        return app
+
+    def _seed_runs(self):
+        for name in ("event_discover", "backup_stores", "world_cup_api_football_validate"):
+            run_id = loop_run_store.start_run(name)
+            loop_run_store.finish_run(
+                run_id,
+                "failed" if name.endswith("validate") else "success",
+                result={"n": 1},
+            )
+
+    def test_every_stamp_in_every_body_carries_an_offset(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with _StoreContext(Path(tmp)):
+                self._seed_runs()
+                client = TestClient(self._app())
+                for url in self.URLS:
+                    with self.subTest(url=url):
+                        response = client.get(url)
+                        self.assertEqual(response.status_code, 200, url)
+                        _assert_stamps_are_zoned(response.json(), url)
+
+    def test_the_scan_would_notice_a_naive_stamp(self):
+        """Positive control: a scanner that cannot fail passes on every body."""
+        with self.assertRaises(AssertionError) as caught:
+            _assert_stamps_are_zoned({"at": "2026-06-20T13:00:00"}, "control")
+        self.assertIn("carries no offset", str(caught.exception))
+
+    def test_the_scan_would_notice_an_empty_body(self):
+        with self.assertRaises(AssertionError) as caught:
+            _assert_stamps_are_zoned({"items": []}, "control")
+        self.assertIn("proves nothing", str(caught.exception))
 
 
 if __name__ == "__main__":

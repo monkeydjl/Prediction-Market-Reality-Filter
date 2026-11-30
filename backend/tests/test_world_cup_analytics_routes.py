@@ -2,6 +2,7 @@ import tempfile
 import unittest
 import io
 import logging
+import re
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -33,6 +34,39 @@ from app.utils.prediction_db import get_prediction_session_dep
 
 
 AUTH_HEADERS = {"X-API-Key": "secret"}
+
+# ---------------------------------------------------------------------------
+# Wire stamps (audit 53.192 -> 53.193)
+#
+# Twelve ``/api/analytics/*`` routes declare ``dict[str, Any]``; no field is
+# enumerable, so 53.191's inventory cannot see them. Four of them carry a stamp
+# once a scheduler run exists, and the rule is the same as everywhere else in
+# this audit: parse it and look at ``tzinfo``, never at a suffix -- the values
+# arrive already formatted, so the spelling belongs to whichever producer wrote
+# them.
+# ---------------------------------------------------------------------------
+
+_ISO_SHAPED = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
+
+
+def _stamp_strings(payload):
+    """Every ISO-8601-shaped string anywhere in a decoded JSON body."""
+    if isinstance(payload, str):
+        return [payload] if _ISO_SHAPED.match(payload) else []
+    if isinstance(payload, dict):
+        return [s for value in payload.values() for s in _stamp_strings(value)]
+    if isinstance(payload, list):
+        return [s for value in payload for s in _stamp_strings(value)]
+    return []
+
+
+def _assert_stamps_are_zoned(payload, label):
+    """Fail if the body has no stamp, or a stamp that parses to a naive datetime."""
+    stamps = _stamp_strings(payload)
+    assert stamps, f"{label}: no timestamp in the body, so this proves nothing"
+    for stamp in stamps:
+        parsed = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+        assert parsed.tzinfo is not None, f"{label}: {stamp} carries no offset"
 
 
 class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
@@ -2933,6 +2967,82 @@ class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
         self.assertIn("stale_unfinished_knockout_fixture", readiness["issues"])
         self.assertEqual(readiness["issue_details"][0]["match_id"], "stale-r16")
         self.assertIn("Switzerland", readiness["issue_details"][0]["message"])
+
+        # ``kickoff_utc`` here is written as a bare ``.isoformat()`` in the route
+        # (world_cup_analytics:145) and looks exactly like the 53.185 family.
+        # It is not one, and the chain has two links: ``_fixture_payload`` hands
+        # the parser an already-formatted ``utc_isoformat`` string, and the
+        # parser normalizes anything it does not recognize on the way in. This
+        # assertion pins the value that leaves; the naive branch of the parser
+        # is pinned separately in ``test_a_naive_kickoff_is_stamped_as_utc``,
+        # because from here it is unreachable.
+        kickoff = readiness["issue_details"][0]["kickoff_utc"]
+        self.assertIsNotNone(
+            datetime.fromisoformat(kickoff.replace("Z", "+00:00")).tzinfo,
+            f"a naive kickoff reached the wire: {kickoff}",
+        )
+
+    def test_a_naive_kickoff_is_stamped_as_utc(self):
+        """The parser's naive branch: reachable only by calling it directly (53.192 §四).
+
+        The route always passes an offset-carrying string, so deleting the
+        normalization leaves every route test above green -- measured, that
+        mutation survived until this test existed.
+        """
+        naive = datetime(2026, 7, 7, 20, 0, 0)
+        self.assertEqual(
+            world_cup_analytics._parse_fixture_kickoff(naive),
+            naive.replace(tzinfo=timezone.utc),
+        )
+        details = world_cup_analytics._unfinished_past_knockout_issue_details(
+            [
+                {
+                    "match_id": "m",
+                    "status": "scheduled",
+                    "kickoff_utc": naive,
+                    "home_team": "A",
+                    "away_team": "B",
+                }
+            ],
+            now=datetime(2026, 7, 8, 10, 0, tzinfo=timezone.utc),
+        )
+        self.assertEqual(len(details), 1)
+        stamp = details[0]["kickoff_utc"]
+        self.assertIsNotNone(datetime.fromisoformat(stamp).tzinfo, stamp)
+
+    # ------------------------------------------------------------------
+    # Wire stamps (audit 53.193)
+    # ------------------------------------------------------------------
+
+    def test_run_bodies_publish_zoned_stamps(self):
+        """Every stamp in these four bodies parses to an aware datetime."""
+        for job in (
+            "world_cup_scoring_reconcile",
+            "world_cup_post_match_backfill",
+            "world_cup_result_fact_backfill",
+        ):
+            run_id = loop_run_store.start_run(job)
+            loop_run_store.finish_run(run_id, "success", result={"n": 1})
+
+        for url in (
+            "/analytics/result-consistency",
+            "/analytics/result-fact-backfill/runs",
+            "/analytics/reconcile-scoring/runs",
+            "/analytics/post-match-backfill/runs",
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                self.assertEqual(response.status_code, 200, url)
+                _assert_stamps_are_zoned(response.json(), url)
+
+    def test_the_stamp_scan_would_notice_a_naive_or_empty_body(self):
+        """Positive control: a scan that cannot fail passes on every body."""
+        with self.assertRaises(AssertionError) as naive:
+            _assert_stamps_are_zoned({"at": "2026-06-20T13:00:00"}, "control")
+        self.assertIn("carries no offset", str(naive.exception))
+        with self.assertRaises(AssertionError) as empty:
+            _assert_stamps_are_zoned({"runs": []}, "control")
+        self.assertIn("proves nothing", str(empty.exception))
 
 
 if __name__ == "__main__":

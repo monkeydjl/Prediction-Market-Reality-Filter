@@ -24668,3 +24668,68 @@ M3 与 M4 分别打死这两条。**没有它们，一个把断言写成 `assert
 - 34 条 503 家族仍是**未知**（§53.192 §三）。
 
 **本节行数**：正文 **+81/−0**，连本段共 **+84/−0**；审计文档已入库 **+24601/−15**，加本节 **+24685/−15**。
+
+## §53.194 补上最后两条路由级缺口：夹具是「同一秒、同一引擎、不同比分」
+
+§53.193 的未决写着：`consistency-repair-plan` 与 `tournament-simulation` 没有路由级守卫，因为它们的
+戳要「不一致的比赛数据」才会出现，而当时没有这样一份夹具。本节造出来。
+
+### 一、不一致是什么形状
+
+`detect_prediction_consistency_issues` 的分组键是 `(match_id, engine 桶, _timestamp_bucket)`，
+最后一个成员是**整秒的字符串**（§53.187 修过它的 offset）。所以「不一致」的判据不是「两行分数不同」，
+而是「两行在**同一秒**里分数不同」——同一秒是让它们可比的前提，也是分组键的一部分。夹具就是两行
+`PredictionHistory`：
+
+| 列 | 值 | 为什么 |
+|---|---|---|
+| `match_id` | 同一行 `conflict-1` | 分组键第一段 |
+| `prediction_method` | 都是 `elo_odds` | 经 `bucket_engine` 落进同一个引擎桶 |
+| `timestamp` | 都是 `2026-06-20T18:00:00`（整秒，无微秒） | 分组键第三段；差一微秒就分到两组，问题消失 |
+| `trigger` | `manual` | `_is_applied_history` 排除以 `_comparison` 结尾的触发源 |
+| `predicted_*_score` | `2:1` 与 `3:0` | 唯一让 `score_variants` 长度 > 1 的条件 |
+
+四段里任何一段不满足，路由就返回 `items: []`——**而空 `items` 的 body 里没有任何戳**，扫描会
+「通过」。这就是之前不能补的原因，不是不想补。
+
+### 二、补完之后的覆盖
+
+| 家族 | 有戳的路由 | 现在有守卫的 | 缺口 |
+|---|---|---|---|
+| `quality_metrics` | 5 | 5 | 无（`drift`/`report`/`alerts` 本来不出戳） |
+| `world_cup_analytics` | 6 | 6 | 无（其余 6 条是 POST 或不产戳的主路径） |
+
+`tournament-simulation` 那条更省事：既有的
+`test_tournament_simulation_marks_past_unfinished_knockout_fixture_not_ready` 里已经有一份
+`ROUND_OF_16` 的过期未完成夹具，它产出的 `issue_details[0]["kickoff_utc"]` 正是 §53.192 §四 那处裸
+`.isoformat()`。本节只在该用例末尾加了一条**整份 body 的递归扫描**，与另外四条路由同一个助手。
+
+### 三、两个变异，各自指认一条用例
+
+| 变异 | 结果 |
+|---|---|
+| M1 `_timestamp_bucket` 退回 `timestamp.replace(microsecond=0).isoformat()`（丢掉 offset） | `test_run_bodies_publish_zoned_stamps` 的 **5 个 subtest 里有 1 个红** |
+| M2 `kickoff.isoformat()` 改成 `kickoff.replace(tzinfo=None).isoformat()` | tournament 那条红；**`test_run_bodies_publish_zoned_stamps` 仍然绿** |
+
+第二个变异说明分工：`kickoff_utc` 只出现在 tournament 的 body 里，所以那条用例的 body 扫描与它
+前面那行「单个键」的断言**今天指向同一个值**。扫描多出来的价值是「以后多一个键也算数」，不是
+「现在能抓到更多」——这一点写在这里，免得下次有人以为两条断言互为备份。
+
+### 门
+
+| 门 | 结果 |
+|---|---|
+| `ruff check .` | All checks passed |
+| `mypy app/` | Success: no issues found in 334 source files |
+| `generate_types --check` | `generated-types.ts is up to date` |
+| `lint_scan_guard.py` | `[OK] lint scan set matches git: 857 .py files, both directions` |
+| `pytest`（全量） | **`tests=9687 failures=0 errors=0 skipped=11`**：7074 元素、690.46 s（`+1` 只有 subtest：本节加了一条 subtest，没加用例） |
+
+只改一个测试文件（`+46/−1`，唯一那行删除是把 docstring 里的 `four bodies` 改成 `five`），没有新增文件，README 的 `452` 不变。
+
+### 未决
+
+- `world_cup_analytics` 的 12 条里，6 条是 POST 或主路径不产戳；**它们不是「验过了」**，是「没东西可扫」。
+- 34 条 503 家族仍是**未知**（§53.192 §三）。要验得逐条开 flag 并造数据，成本与本节不同量级。
+
+**本节行数**：正文 **+62/−0**，连本段共 **+65/−0**；审计文档已入库 **+24685/−15**，加本节 **+24750/−15**。

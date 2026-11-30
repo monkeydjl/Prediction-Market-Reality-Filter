@@ -128,6 +128,46 @@ class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
         )
         self.session.commit()
 
+    def _add_conflicting_history(self):
+        """Two applied rows, same match / engine bucket / whole second, scores differ.
+
+        This is the shape ``detect_prediction_consistency_issues`` is built to
+        find: the grouping key is ``(match_id, engine, _timestamp_bucket)``, so
+        agreeing on the second is what makes the rows comparable at all. Without
+        a conflict the repair plan publishes ``items: []`` and a stamp scan over
+        it would prove nothing (audit 53.194).
+        """
+        at = datetime(2026, 6, 20, 18, 0, 0)
+        self.session.add_all(
+            [
+                PredictionHistory(
+                    match_id="conflict-1",
+                    timestamp=at,
+                    predicted_home_score=2.0,
+                    predicted_away_score=1.0,
+                    home_win_prob=0.5,
+                    draw_prob=0.3,
+                    away_win_prob=0.2,
+                    confidence=0.6,
+                    trigger="manual",
+                    prediction_method="elo_odds",
+                ),
+                PredictionHistory(
+                    match_id="conflict-1",
+                    timestamp=at,
+                    predicted_home_score=3.0,
+                    predicted_away_score=0.0,
+                    home_win_prob=0.5,
+                    draw_prob=0.3,
+                    away_win_prob=0.2,
+                    confidence=0.6,
+                    trigger="manual",
+                    prediction_method="elo_odds",
+                ),
+            ]
+        )
+        self.session.commit()
+
     def test_odds_cache_stats_handles_naive_cached_at(self):
         """SQLite hands cached_at back naive; the freshness window subtracts it
         from an aware ``now``. That combination raised TypeError and 500'd the
@@ -2981,6 +3021,9 @@ class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
             datetime.fromisoformat(kickoff.replace("Z", "+00:00")).tzinfo,
             f"a naive kickoff reached the wire: {kickoff}",
         )
+        # And not just that one key: the whole body, the same way the other
+        # four analytics routes are scanned (53.194).
+        _assert_stamps_are_zoned(resp.json(), "/analytics/tournament-simulation")
 
     def test_a_naive_kickoff_is_stamped_as_utc(self):
         """The parser's naive branch: reachable only by calling it directly (53.192 §四).
@@ -3015,7 +3058,7 @@ class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
     # ------------------------------------------------------------------
 
     def test_run_bodies_publish_zoned_stamps(self):
-        """Every stamp in these four bodies parses to an aware datetime."""
+        """Every stamp in these five bodies parses to an aware datetime."""
         for job in (
             "world_cup_scoring_reconcile",
             "world_cup_post_match_backfill",
@@ -3023,9 +3066,11 @@ class WorldCupAnalyticsRouteAuthTests(unittest.TestCase):
         ):
             run_id = loop_run_store.start_run(job)
             loop_run_store.finish_run(run_id, "success", result={"n": 1})
+        self._add_conflicting_history()
 
         for url in (
             "/analytics/result-consistency",
+            "/analytics/consistency-repair-plan",
             "/analytics/result-fact-backfill/runs",
             "/analytics/reconcile-scoring/runs",
             "/analytics/post-match-backfill/runs",

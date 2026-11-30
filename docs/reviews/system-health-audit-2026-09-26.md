@@ -24354,3 +24354,129 @@ README 不动：**没有新增测试文件**（两个守卫并进了已有文件
   第五个入口。
 
 **本节行数**：正文 **+88/−0**，连本段共 **+91/−0**；审计文档已入库 **+24280/−15**，加本节 **+24371/−15**。
+
+## §53.191 `app/models` 的 5 处 grep 命中：AST 是 0，麻烦在别处
+
+### 一、先把「models 5」量掉
+
+§53.185 的未决最后一条把 `app/` 剩下的 34 行按目录列了出来，其中一条是 `models 5`；§53.188 的未决又写
+「`models 5` 那批（pydantic / `jsonable_encoder` 序列化 `datetime` 字段）仍未扫，需要 wire 层，AST 数不到」。
+两句话指向同一串数字，但说的不是同一件事，本节分开处理。
+
+量法沿用 §53.185 的口径纪律 —— 先问「这是谁的数」：
+
+```text
+grep -rn "isoformat()" app/models --include=*.py | wc -l   ->  5
+AST: Call(.isoformat) anywhere in app/models/              ->  0
+```
+
+五个命中全在 `app/models/event.py`，**全是 docstring**，记的都是历次修法：
+
+| 行 | 所属类 | 那句话在讲什么 |
+|---|---|---|
+| 1548 | `SystemHealthResponse` | `last_update` 曾经裸 `.isoformat()`，而上一行已经在 `.replace(tzinfo=utc)` 算 age |
+| 2111 | `AutoTuneTask` | `created_at` 可空，因为生产者写 `self.created_at.isoformat() if … else None` |
+| 2293 | `AnalysisHistoryEntry` | 同上的空值理由，六键里 `created_at` 可以为 `null` |
+| 4238 | `PredictionTimelineSnapshot` | `timestamp` 是 `str`，§53.172/174 改成 `utc_isoformat` |
+| 4367 | `PredictionCoverageFixture` | `kickoff_utc` 曾经裸 `.isoformat()`，§53.176 收口 |
+
+**这是「行数 ≠ 调用点」的极端值：整个模块桶的命中 100% 是散文。** §53.185 报的 `app/models 5`
+因此不是「五处待修」，是「五处在注释里谈已经修好的事」。
+
+⚠️ 五句话本身没有失实 —— 逐条回读过，都写的是「used to」＋当前形态，与代码一致。**这也正是它一直
+没被当成缺陷的原因**：它描述的是修完的东西，读者看一眼就以为是「已处理」。真正没人读的是另一个桶：
+`app/models` 里**没有**任何一行代码在格式化时间。
+
+### 二、未决真正指的通道：连调用点都没有的那种
+
+pydantic 通道（§53.183 的第三级）在源码里**没有任何东西可扫**：`captured_at: datetime | None`
+由 encoder 渲染，没有 `.isoformat()` 可匹配。所以人口不是「会格式化的代码」，而是
+「以 body 出去的模型上的 `datetime` 字段」—— 只能在运行期数。
+
+三个数（逐条走 `app.routes`，不读源码）：
+
+| 量 | 数 | 判据 |
+|---|---|---|
+| 绑了 `response_model` 的路由 | **187** | `isinstance(route, APIRoute) and response_model is not None` |
+| 其中绑 pydantic 类 | **106** | `isinstance(model, type) and issubclass(model, BaseModel)` |
+| 其中绑裸注解 | **81** | 其余全部：`dict[str, Any]` 63 / `dict` 12 / `list[dict]` 4 / `list[str]` 1 / `dict[str, str]` 1 |
+
+106 棵模型树里**恰好 1 棵**声明了 `datetime` 字段：
+
+```text
+GET /api/sport-markets/snapshots/{match_id}
+    MarketSnapshotsResponse.series[].snapshots[].captured_at   (datetime | None)
+```
+
+而它已经有 wire 层守卫 —— §53.183 的 `test_snapshots_body_timestamps_carry_an_offset`，递归扫
+`series` 下任何 ISO 形状的字符串。**所以本节不新增 offset 断言**：再写一条只是把同一件事证明两遍。
+
+那条守卫的写法值得照抄：`assert parsed.tzinfo is not None`，不是 `endswith`。这条路由的值是
+`datetime` 对象，`jsonable_encoder` 会渲染成 `...Z`，按后缀断言等于钉住编码器的拼法。
+
+### 三、本节补的是清单，不是断言
+
+缺的东西不是「再验一次 offset」，是**没有任何测试枚举「哪些响应模型带 `datetime` 字段」**。
+明天有人给某个 `FlexibleResponse` 子类加一个 `settled_at: datetime`，四条既有守卫全绿 ——
+它们按路由写，新路由不在它们的名单上。
+
+`tests/test_datetime_response_fields.py`（5 条）：
+
+| 用例 | 判据 |
+|---|---|
+| `test_the_inventory_is_exactly_what_was_reviewed` | **集合相等**：(路由路径, 点分字段) ↔ `REVIEWED`；新增与删除都红，且消息里分开报 `new` / `gone` |
+| `test_the_scan_really_walked_the_app` | 防空转：绑模型的路由 ≥ 90（现 106）。下限不是精确值，只会因路由表不可走而红 |
+| `test_the_walker_reaches_through_nesting` | 正控：合成的三层模型必须返回 `middle.leaves.at` / `middle.leaves.later` 两个点分路径 |
+| `test_a_self_containing_model_terminates` | 自引用模型只返回 `{at}`，让 `seen` 承重而不是装饰 |
+| `test_every_reviewed_entry_points_at_a_test_that_exists` | 指针不腐：`REVIEWED` 里的 `file.py::func` 真能在该文件里找到 `def func(` |
+
+`REVIEWED` 只有一条，值写的是那条既有守卫的名字 —— **清单与守卫互相指认**：改守卫名，第五条红；
+改模型，第一条红。两边都不会静默漂移。
+
+### 四、四个变异
+
+| 变异 | 结果 |
+|---|---|
+| M1 去掉对嵌套模型的递归 | **双红**：inventory 与嵌套正控各一条 |
+| M2 去掉 `if model in seen` | 自引用用例红（`RecursionError`） |
+| M3 删掉 `REVIEWED` 唯一那条 | 集合相等红（`gone` 分支） |
+| M4 编一条不存在的路由进去 | 集合相等红（`new` 分支） |
+
+四次还原后 sha256 与改前一致。
+
+M1 一开始只看到一条红，因为探针带了 `-x`：**第一个红把第二个盖住了**。单独跑 `-k walker_reaches`
+才确认正控也承重 —— 不做这一步就会把「正控也守得住」当成结论写下来，而证据里只有一条失败。
+
+### 五、81 条裸注解：不是「已覆盖」，是「覆盖方式不同」
+
+`response_model=dict[str, Any]` 在 FastAPI 里合法（63 + 12 + 4 + 1 + 1 = 81 条在用）。它交给
+`route.response_model` 的不是类而是泛型别名，**没有 `model_fields`**，所以这类路由声明不了任何字段，
+它们的时区只能按家族在 wire 上验。目前有三类这样的守卫：kernel（`test_kernel_timestamp_wire`）、
+service（`test_service_timestamp_wire`）、sport-markets 四条（`test_sport_market_routes`）。
+
+这句话要留着：把 81 条读成「无风险」是错的 —— 风险不在声明里，在生产者里。本节只是把「声明得出来
+的那部分」钉住了，剩下那部分还得按家族一条条验。
+
+### 门
+
+| 门 | 结果 |
+|---|---|
+| `ruff check .` | All checks passed |
+| `mypy app/` | **Success: no issues found in 334 source files** |
+| `generate_types --check` | `generated-types.ts is up to date`（没有模型改动，生成物本来就不变） |
+| `lint_scan_guard.py` | `[OK] ... 857 .py files, both directions`（856 → 857，本节新增那个文件） |
+| `pytest`（全量） | **`tests=9671 failures=0 errors=0 skipped=11`**：7068 元素、667.62 s（比上一轮 +5 用例 / +5 元素，正是本节新增的五条） |
+
+`lint_scan_guard` 在 `git add` 之前先红过一次：新文件被 lint 扫到却不在 git 里，它报的正是
+「本地红是别人看不到的发现」。**这是它该有的行为**，不是需要绕过的噪音。
+
+### 未决
+
+- **81 条裸注解里哪些已有 wire 守卫、哪些没有，没有清单**。要钉得按家族枚举，每条配一个
+  「body 里真的有时间戳」的证据；这是下一节的材料，本节不做。
+- **`app/memory 6`、`api 6`、`core 5`、`utils 4`、`sports 4`、`replay 2` 仍未普查**（§53.185 未决的其余部分）。
+- 本节把 `models` 那条从「待扫」降级为「已量、0 调用点、清单已钉」。**编号说明**：`53.190` 被
+  `scripts/ci_timing.py` 用掉了，它的写入是 `docs/ops/CI_TIMING.md`，不在本审计文档里 —— 所以本节是 53.191，
+  而审计文档里没有 §53.190 是**故意的**，不是漏写。
+
+**本节行数**：正文 **+123/−0**，连本段共 **+126/−0**；审计文档已入库 **+24371/−15**，加本节 **+24497/−15**。

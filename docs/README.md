@@ -25,7 +25,7 @@
 ## Operations
 - [Runbook](ops/RUNBOOK.md) — Production settings, health check, backups, supervision
 - [CI 验证报告 2026-11-29](ops/CI_RUN_2026-11-29.md) — run 46166026337 五个 job 的结论、本地/CI 用例数对账、各 gate 的边界（[一页摘要](reviews/ci-run-2026-11-29-onepager.html)）
-- [CI 耗时 band 的重标定流程](ops/CI_TIMING.md) — `NOISE_RATIO` 采什么、怎么算（`ceil(spread × 1.05, 0.05)`）、n ≥ 8 才重标定，附 10 轮 CI（1.75）与 8 轮本地窗口
+- [CI 耗时 band 的重标定流程](ops/CI_TIMING.md) — `NOISE_RATIO` 采什么、怎么算（`ceil(spread × 1.05, 0.05)`）、n ≥ 8 才重标定；现为 15 轮 CI 窗口上的归一化度量（band 1.30），附 9 轮本地窗口
 
 ## Development
 - [**可做项 / 优化全量清单（2026-07-17）**](dev/OPPORTUNITY_BACKLOG_2026-07-17.md) — 安全、引擎因子、精度、前端、工程债务与路线图

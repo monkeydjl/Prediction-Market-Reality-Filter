@@ -16,9 +16,9 @@ test set is identical (7053 elements both times) -- yet the wall clock moved by
 50 %. So a single run's duration is not evidence of an improvement, and not
 evidence of a regression either.
 
-Ten green ``main`` runs later the picture is wider, not narrower. The window
-that set the current band (2026-11-28 -> 11-30; extremes and their neighbours,
-full ten rows in ``docs/ops/CI_TIMING.md`` appendix A):
+Ten green ``main`` runs later the picture is wider, not narrower. The window that
+set the current band (2026-11-28 -> 11-30, closed at ``e2718dd``; extremes and
+their neighbours, full ten rows in ``docs/ops/CI_TIMING.md`` appendix A):
 
 ===========  =========  ======  =========  ==========  ============
 run          commit     passed  elements   pytest      s / 1000
@@ -35,21 +35,28 @@ all four rows carry the same 7074 elements. Mixing the two columns is how the
 first version of this table overstated nothing and misled everyone anyway.
 
 Why "machine difference" and not "clusters": the step timings the API exposes
-settle it. Across thirteen runs, the pytest step correlates +0.978 with the mypy
-step (pure CPU, 12-21 s) and +0.941 with "Install backend dependencies" (pure
-network, blind to the code under test), and *within* a fixed mypy value the
-pytest time moves by 3-6 % -- against 63 % across all thirteen. So the clumps in
-the distribution mirror the quantised machine speed, not a hardware generation.
-The runner name is a fresh "GitHub Actions 1000003xxx" every run and the only
-label is "ubuntu-latest", so the machine cannot be identified after the fact; it
-can only be pinned up front (a larger or self-hosted runner is a different
-population, and would need a new window).
+settle it. Across fifteen runs the pytest step correlates +0.971 with the mypy
+step (pure CPU, 10-21 s) and +0.941 with "Install backend dependencies" (pure
+network, blind to the code under test; that figure is over the thirteen runs
+whose steps were probed), and *within* a fixed mypy value the pytest time moves
+by 3-6 % -- against 70 % across all fifteen. So the clumps in the distribution
+mirror the quantised machine speed, not a hardware generation. The runner name
+is a fresh "GitHub Actions 1000003xxx" every run and the only label is
+"ubuntu-latest", so the machine cannot be identified after the fact; it can only
+be pinned up front (a larger or self-hosted runner is a different population, and
+would need a new window).
 
-``docs/ops/CI_TIMING.md`` section 7 keeps the alternative that follows from this
-measurement -- divide the pytest step by an in-run witness and the spread falls
-from 1.63 to 1.19 -- together with the three reasons it is not implemented yet
-(witness quantisation, witness immunity, and a window that would have to be
-reopened).
+``docs/ops/CI_TIMING.md`` section 7 is where this went next: divide the pytest
+step by an in-run witness and the fifteen-run spread falls from 1.70 on raw
+seconds to 1.23 on the ratio, which is what the band below is now measured on.
+Section 7.1 records the detail that decided the exact number -- the pytest step
+has two readings (its own summary line, and the enclosing step's box) that differ
+by 5-9 s, and on the one this band is fed from the spread is 1.190951, which
+rounds to 1.30 and not 1.25. Two costs stay real. The witness is quantised: a
+10-21 s denominator carries 5-8 % of noise on its own. And it drifts: when
+``app/`` grows enough to move mypy, the ratio shifts for reasons that have
+nothing to do with speed, so a new window is owed at that point -- a scheduled
+event, not a random one.
 
 What this module offers is deliberately blunt: a ratio threshold set just above
 the spread actually measured, so "it got faster" survives only if it clears the
@@ -62,17 +69,18 @@ developer machine runs the same suite far slower, so feeding a local run into a
 CI set reports a change that means nothing: on 2026-11-29 the local full suite
 took 764.57 s, and against this window's CI minimum (285.99 s) the tool answers
 "beyond the band: worth a look" at 2.67x -- a false signal, since no single
-machine got slower. There is no way to detect that from the numbers, so keep
-one invocation per population (this repo, 2026-11-30: CI job 286-465 s, local
-full suite 668-765 s).
+machine got slower. There is no way to detect that from the numbers, so keep one
+invocation per population (this repo, 2026-11-30: CI job 286-465 s, local full
+suite 668-765 s).
 
 The spread is a property of the runner, not of the suite. Two consecutive local
 runs of **identical** code took 764.57 s and 763.21 s -- 0.18 % apart -- while
-ten CI runs of the same job spread 285.99 s to 465.12 s, 63 % apart, without the
-element count moving once. A band narrowed to fit the local numbers would call
-ordinary runner noise a regression, which is the failure this constant exists to
-prevent; a band widened to swallow everything would guard nothing. Hence one
-constant, calibrated on the noisier population, and used only within it.
+fifteen CI runs of the same job spread 273.39 s to 465.12 s, 70 % apart, with the
+suite growing 29 elements in the meantime and the runners' witness ranging from
+10 s to 21 s. A band narrowed to fit the local numbers would call ordinary runner
+noise a regression, which is the failure this constant exists to prevent; a band
+widened to swallow everything would guard nothing. Hence one constant, calibrated
+on the noisier population, and used only within it.
 """
 
 from __future__ import annotations
@@ -81,13 +89,17 @@ import math
 import statistics
 import sys
 from collections.abc import Sequence
+from dataclasses import dataclass
 
-#: Observed spread is 1.626x (285.99 s <-> 465.12 s, i.e. 40.43 <-> 65.75 per
-#: 1000 elements over the ten-run window below), so the band sits one notch
-#: above it: ceil(1.626 * 1.05, 0.05) == 1.75. Lowering this below the
-#: measurements turns real noise into a "signal"; ``tests/test_ci_timing.py``
-#: pins that it covers what was seen.
-NOISE_RATIO = 1.75
+#: Measured on the normalised metric below -- seconds per 1000 elements per
+#: witness second. Fifteen ``backend-tests`` runs (2026-11-28 .. 12-01,
+#: 273.39 s .. 465.12 s, witness 10 s .. 21 s) come out 3.1310 .. 3.8642, a
+#: spread of 1.2342, so the band sits one notch above it:
+#: ceil(1.2342 * 1.05, 0.05) == 1.30. On raw seconds those same runs spread
+#: 1.70 and would need 1.80 -- that gap is what dividing the witness buys.
+#: Lowering this below the measurements turns real noise into a "signal";
+#: ``tests/test_ci_timing.py`` pins that it covers what was seen.
+NOISE_RATIO = 1.30
 
 
 def _positive(name: str, value: float) -> float:
@@ -99,10 +111,50 @@ def _positive(name: str, value: float) -> float:
     return number
 
 
-def change_ratio(baseline: float, current: float) -> float:
-    """Return how far apart two durations are, as a ratio >= 1.0.
+@dataclass(frozen=True)
+class Sample:
+    """One pytest step from one CI run, with the two numbers that make runs comparable.
 
-    Direction-agnostic: 294 -> 442 and 442 -> 294 both give ~1.50. Callers that
+    ``elements`` removes suite growth -- that alone is what the old
+    s/1000-elements metric did. ``witness`` removes the machine: a step in the
+    *same job* that is blind to the code under test (``mypy app/`` -- CPU-bound,
+    version pinned in ``requirements-dev.txt``, no cache in CI). Over fifteen
+    runs the pytest time correlates +0.971 with it and moves only 3-6 % while it
+    is held fixed, which is why a 1.30 band is usable where raw seconds needed
+    1.75.
+
+    Both numbers are required, not optional: a caller who has only a duration
+    cannot reach :func:`is_noise` without saying how big the suite was and how
+    fast the machine was. That is the point of the signature change.
+    """
+
+    seconds: float
+    elements: int
+    witness: float
+
+    def __post_init__(self) -> None:
+        _positive("seconds", self.seconds)
+        _positive("witness", self.witness)
+        if isinstance(self.elements, bool) or not isinstance(self.elements, int):
+            raise TypeError(f"elements must be an int, got {type(self.elements).__name__}")
+        if self.elements <= 0:
+            raise ValueError(f"elements must be positive, got {self.elements!r}")
+
+
+def normalise(sample: Sample) -> float:
+    """Seconds per 1000 elements per witness second: dimensionless and machine-free.
+
+    Both factors are load-bearing and neither implies the other. Dropping
+    ``elements`` turns "we added tests" into "CI got slower"; dropping
+    ``witness`` turns "we drew a faster runner" into the same thing.
+    """
+    return sample.seconds / sample.elements * 1000.0 / sample.witness
+
+
+def change_ratio(baseline: float, current: float) -> float:
+    """Return how far apart two normalised measurements are, as a ratio >= 1.0.
+
+    Direction-agnostic: 3.4 -> 3.9 and 3.9 -> 3.4 both give ~1.15. Callers that
     need to know which way it went have to say so themselves -- this function
     exists to answer "is this difference distinguishable from noise", and the
     sign is not part of that answer.
@@ -112,47 +164,69 @@ def change_ratio(baseline: float, current: float) -> float:
     return max(a, b) / min(a, b)
 
 
-def is_noise(baseline: float, current: float, *, band: float = NOISE_RATIO) -> bool:
-    """True when the two durations are within the measured noise band."""
+def is_noise(baseline: Sample, current: Sample, *, band: float = NOISE_RATIO) -> bool:
+    """True when the two runs are within the measured noise band."""
     if band <= 1.0:
         raise ValueError(f"band must be > 1.0, got {band!r}")
-    return change_ratio(baseline, current) <= band
+    return change_ratio(normalise(baseline), normalise(current)) <= band
 
 
-def summarise(samples: Sequence[float]) -> dict[str, float]:
-    """min / median / max / spread of a job's durations.
+def summarise(samples: Sequence[Sample]) -> dict[str, float]:
+    """n / min / median / max / spread of the normalised metric, plus the witness range.
 
     ``spread`` is ``max / min`` -- the same quantity :func:`is_noise` thresholds,
-    so a set of runs can be checked against the band without picking a baseline
+    so a whole window can be checked against the band without picking a baseline
     pair by hand (and picking one by hand is how a run gets called "faster").
     """
-    values = [_positive(f"samples[{index}]", value) for index, value in enumerate(samples)]
-    if not values:
+    for index, sample in enumerate(samples):
+        if not isinstance(sample, Sample):
+            raise TypeError(f"samples[{index}] must be a Sample, got {type(sample).__name__}")
+    if not samples:
         raise ValueError("need at least one sample")
+    values = [normalise(sample) for sample in samples]
+    witnesses = [sample.witness for sample in samples]
     return {
         "n": float(len(values)),
         "min": min(values),
         "median": statistics.median(values),
         "max": max(values),
         "spread": max(values) / min(values),
+        "witness_min": min(witnesses),
+        "witness_max": max(witnesses),
     }
 
 
 def main(argv: Sequence[str]) -> int:
-    """Print a verdict for the durations given on the command line."""
-    if len(argv) < 2:
-        print("usage: python scripts/ci_timing.py <seconds> <seconds> [...]")
+    """Print a verdict for samples given as repeating ``seconds elements witness``."""
+    if len(argv) < 3 or len(argv) % 3:
+        print("usage: python scripts/ci_timing.py <seconds> <elements> <witness> [...]")
+        print("  e.g. ci_timing.py 465.12 7074 21 273.39 7075 10")
         return 2
-    try:
-        samples = [float(token) for token in argv]
-    except ValueError as exc:
-        print(f"not a number: {exc}")
-        return 2
+
+    samples: list[Sample] = []
+    for index in range(0, len(argv), 3):
+        seconds_token, elements_token, witness_token = argv[index : index + 3]
+        try:
+            seconds = float(seconds_token)
+            elements = int(elements_token)
+            witness = float(witness_token)
+        except ValueError as exc:
+            print(f"not a number: {exc}")
+            return 2
+        try:
+            samples.append(Sample(seconds, elements, witness))
+        except (TypeError, ValueError) as exc:
+            print(f"bad sample: {exc}")
+            return 2
 
     stats = summarise(samples)
     print(
-        f"n={stats['n']:.0f}  min={stats['min']:.1f}s  median={stats['median']:.1f}s  "
-        f"max={stats['max']:.1f}s  spread={stats['spread']:.2f}x  band={NOISE_RATIO:.2f}x"
+        f"n={stats['n']:.0f}  min={stats['min']:.4f}  median={stats['median']:.4f}  "
+        f"max={stats['max']:.4f}  spread={stats['spread']:.2f}x  band={NOISE_RATIO:.2f}x"
+    )
+    print(
+        f"metric: s / 1000 elements / witness second   "
+        f"(witness {stats['witness_min']:.0f}s..{stats['witness_max']:.0f}s)"
     )
     verdict = (
         "noise: this set of runs cannot support a faster/slower claim"

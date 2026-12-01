@@ -34,12 +34,22 @@ the one the band is defined on, and it equals the raw ratio here only because
 all four rows carry the same 7074 elements. Mixing the two columns is how the
 first version of this table overstated nothing and misled everyone anyway.
 
-Why "machine difference" and not "two clusters": the runner name is a fresh
-``GitHub Actions 1000003xxx`` every run and the only label is ``ubuntu-latest``,
-so there is no stable identity to group by. What the window does show is that
-the spread is real and does not come from the suite -- the element count and the
-``passed`` count never moved, and in the runs where the backend job was slow the
-other four jobs were normal.
+Why "machine difference" and not "clusters": the step timings the API exposes
+settle it. Across thirteen runs, the pytest step correlates +0.978 with the mypy
+step (pure CPU, 12-21 s) and +0.941 with "Install backend dependencies" (pure
+network, blind to the code under test), and *within* a fixed mypy value the
+pytest time moves by 3-6 % -- against 63 % across all thirteen. So the clumps in
+the distribution mirror the quantised machine speed, not a hardware generation.
+The runner name is a fresh "GitHub Actions 1000003xxx" every run and the only
+label is "ubuntu-latest", so the machine cannot be identified after the fact; it
+can only be pinned up front (a larger or self-hosted runner is a different
+population, and would need a new window).
+
+``docs/ops/CI_TIMING.md`` section 7 keeps the alternative that follows from this
+measurement -- divide the pytest step by an in-run witness and the spread falls
+from 1.63 to 1.19 -- together with the three reasons it is not implemented yet
+(witness quantisation, witness immunity, and a window that would have to be
+reopened).
 
 What this module offers is deliberately blunt: a ratio threshold set just above
 the spread actually measured, so "it got faster" survives only if it clears the

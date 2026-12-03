@@ -52,8 +52,11 @@ seconds to 1.23 on the ratio, which is what the band below is now measured on.
 Section 7.1 records the detail that decided the exact number -- the pytest step
 has two readings (its own summary line, and the enclosing step's box) that differ
 by 5-9 s, and on the one this band is fed from the spread is 1.190951, which
-rounds to 1.30 and not 1.25. Two costs stay real. The witness is quantised: a
-10-21 s denominator carries 5-8 % of noise on its own. And it drifts: when
+rounds to 1.30 and not 1.25. Two costs stay real. The witness is quantised, and
+whole seconds is the whole story: one reading is uncertain by 0.5 s, i.e. 0.5/n
+(2.4-5 % over a 10-21 s denominator), and a ratio of two such readings by twice
+that, (n+0.5)/(n-0.5) -- 4.9-10.5 %, and 21.1 % across a .5 boundary. And it
+drifts: when
 ``app/`` grows enough to move mypy, the ratio shifts for reasons that have
 nothing to do with speed, so a new window is owed at that point -- a scheduled
 event, not a random one.

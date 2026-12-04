@@ -52,8 +52,8 @@ step by an in-run witness and the fifteen-run spread falls from 1.70 on raw
 seconds to 1.23 on the ratio, which is what the band below is now measured on.
 Section 7.1 records the detail that decided the exact number -- the pytest step
 has two readings (its own summary line, and the enclosing step's box) that differ
-by 5-9 s, and on the one this band is fed from the spread over the fourteen rows
-is 1.190951, which rounds to 1.30 and not 1.25.
+by 5-9 s, and on the one this band is fed from the element-normalised spread
+over the fourteen rows is 1.192806, which rounds to 1.30 and not 1.25.
 
 A second, disjoint window re-measured it -- section 7.4: eight runs, 2026-12-01
 to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30

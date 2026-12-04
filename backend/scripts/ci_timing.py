@@ -56,19 +56,14 @@ by 5-9 s, and on the one this band is fed from the spread is 1.190951, which
 rounds to 1.30 and not 1.25.
 
 A second, disjoint window re-measured it -- section 7.4: eight runs, 2026-12-01
-to 12-03, closed at ``8a6445a``, spread 1.193990. Read it against the right
-neighbour, because there are two: it sits 0.3 % *above* the 1.190951 above (same
-reading, fourteen rows), and 3.3 % below the fifteen-row 1.2342 the band was
-finally fitted on. The gap between those two first-window figures is not a
-contradiction -- the extra row is the 10 s machine, and extremes like it (a 21 s
-one too) exist only in the longer set, so the longer set has the wider spread by
-construction. What matters is that two disjoint windows land on the same reading
-within a quarter of a percent, and that the coincidence is not the formula
-returning the current value: 1.25 fails on the new window by 0.0037. Its
-within-witness floor is worth knowing as well -- three runs that drew the same
-19 s witness spread 1.33 %, while the 11 s pair spread 2.03 %, so a same-machine
-comparison can only claim a change above its own class's floor, never above one
-global figure.
+to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
+again -- not the formula returning the current value: 1.25 fails on it by
+0.0037. Independent data reaching the same constant is what makes this
+calibrated rather than fitted. One caveat travels with it: the within-witness
+floor is not global. Runs that drew the same 19 s witness spread 1.33 %, the
+11 s pair 2.03 % -- a same-machine comparison can only claim a change above its
+own class's floor. Section 7.4 has both tables, plus the leave-one-out check
+that shows how thin the margin is.
 
 Two costs stay real. The witness is quantised, and whole seconds is the whole
 story: one reading is uncertain by 0.5 s, i.e. 0.5/n (2.4-5 % over a 10-21 s

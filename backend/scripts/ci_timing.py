@@ -16,9 +16,10 @@ test set is identical (7053 elements both times) -- yet the wall clock moved by
 50 %. So a single run's duration is not evidence of an improvement, and not
 evidence of a regression either.
 
-Ten green ``main`` runs later the picture is wider, not narrower. The window that
-set the current band (2026-11-28 -> 11-30, closed at ``e2718dd``; extremes and
-their neighbours, full ten rows in ``docs/ops/CI_TIMING.md`` appendix A):
+Ten green ``main`` runs later the picture is wider, not narrower. The first
+window -- the one the band was originally fitted on (2026-11-28 -> 11-30, closed
+at ``e2718dd``; extremes and their neighbours, full ten rows in
+``docs/ops/CI_TIMING.md`` appendix A):
 
 ===========  =========  ======  =========  ==========  ============
 run          commit     passed  elements   pytest      s / 1000
@@ -52,14 +53,30 @@ seconds to 1.23 on the ratio, which is what the band below is now measured on.
 Section 7.1 records the detail that decided the exact number -- the pytest step
 has two readings (its own summary line, and the enclosing step's box) that differ
 by 5-9 s, and on the one this band is fed from the spread is 1.190951, which
-rounds to 1.30 and not 1.25. Two costs stay real. The witness is quantised, and
-whole seconds is the whole story: one reading is uncertain by 0.5 s, i.e. 0.5/n
-(2.4-5 % over a 10-21 s denominator), and a ratio of two such readings by twice
-that, (n+0.5)/(n-0.5) -- 4.9-10.5 %, and 21.1 % across a .5 boundary. And it
-drifts: when
-``app/`` grows enough to move mypy, the ratio shifts for reasons that have
-nothing to do with speed, so a new window is owed at that point -- a scheduled
-event, not a random one.
+rounds to 1.30 and not 1.25.
+
+A second, disjoint window re-measured it -- section 7.4: eight runs, 2026-12-01
+to 12-03, closed at ``8a6445a``, spread 1.193990. Read it against the right
+neighbour, because there are two: it sits 0.3 % *above* the 1.190951 above (same
+reading, fourteen rows), and 3.3 % below the fifteen-row 1.2342 the band was
+finally fitted on. The gap between those two first-window figures is not a
+contradiction -- the extra row is the 10 s machine, and extremes like it (a 21 s
+one too) exist only in the longer set, so the longer set has the wider spread by
+construction. What matters is that two disjoint windows land on the same reading
+within a quarter of a percent, and that the coincidence is not the formula
+returning the current value: 1.25 fails on the new window by 0.0037. Its
+within-witness floor is worth knowing as well -- three runs that drew the same
+19 s witness spread 1.33 %, while the 11 s pair spread 2.03 %, so a same-machine
+comparison can only claim a change above its own class's floor, never above one
+global figure.
+
+Two costs stay real. The witness is quantised, and whole seconds is the whole
+story: one reading is uncertain by 0.5 s, i.e. 0.5/n (2.4-5 % over a 10-21 s
+denominator), and a ratio of two such readings by twice that, (n+0.5)/(n-0.5) --
+4.9-10.5 %, and 21.1 % across a .5 boundary. And it drifts: when ``app/`` grows
+enough to move mypy, the ratio shifts for reasons that have nothing to do with
+speed, so a new window is owed at that point -- a scheduled event, not a random
+one.
 
 What this module offers is deliberately blunt: a ratio threshold set just above
 the spread actually measured, so "it got faster" survives only if it clears the

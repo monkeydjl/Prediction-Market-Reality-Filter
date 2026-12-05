@@ -60,10 +60,11 @@ to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
 again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
 calibrated rather than fitted. One caveat travels with it: the within-witness
-floor is not global. Runs that drew the same 19 s witness spread 1.33 %, the
-11 s pair 2.03 % -- a same-machine comparison can only claim a change above its
-own class's floor. Section 7.4 has both tables, plus the leave-one-out check
-that shows how thin the margin is.
+floor is not global -- 1.33 % at 19 s, 2.03 % at the 11 s pair, 8.88 % at 14 s
+-- so a same-machine comparison can only claim a change above its own class's
+floor. Section 7.4 has the tables, plus the leave-one-out check that shows how
+thin the margin is. Note the widest of the three, 8.88 %, is above the 7.41 %
+rounding alone allows at a 14 s denominator.
 
 Two costs stay real. The witness is quantised, and whole seconds is the whole
 story: one reading is uncertain by 0.5 s, i.e. 0.5/n (2.4-5 % over a 10-21 s

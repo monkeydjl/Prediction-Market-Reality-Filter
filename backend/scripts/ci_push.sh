@@ -13,6 +13,11 @@
 # ledger. Those are moving numbers (docs/ops/CI_TIMING.md §4.2): a script that
 # keeps a copy of them goes stale silently, and the whole point of the timing
 # contract is that a stale copy is indistinguishable from a correct one.
+#
+# One thing it does know: ``gh run watch`` can drop on a transient API blip and
+# exit 1 while the run is still going. The watcher's exit code is therefore
+# never the verdict -- the run's own state is re-read after every attempt, and
+# the script's exit status follows the run (0 green, 1 red, 2 unreadable).
 set -uo pipefail
 
 REPO_SLUG="monkeydjl/Prediction-Market-Reality-Filter"
@@ -134,25 +139,67 @@ fi
 echo "run $RUN_ID  ->  https://github.com/$REPO_SLUG/actions/runs/$RUN_ID"
 
 # ------------------------------------------------------------------- watch it
+# ``gh run watch`` gives up on a transient API blip while the run is still
+# going, and its exit code then says "failed" about a run that is fine. So the
+# exit code is only a hint: after every attempt ask the run itself, and only a
+# *completed* run ends the loop. A red run is reported red; a dropped watch is
+# not a verdict at all.
 LOG="$ROOT/.workbuddy/tmp/ci_push_${HEAD_SHORT}.log"
-gh run watch "$RUN_ID" --exit-status > "$LOG" 2>&1
-WATCH_RC=$?
+: > "$LOG"
+WATCH_RC=0
+RUN_STATE="unreadable"
+for attempt in $(seq 1 20); do
+  gh run watch "$RUN_ID" --exit-status >> "$LOG" 2>&1
+  WATCH_RC=$?
+  RUN_STATE="$(gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID" \
+                 --jq '.status + " " + (.conclusion // "-")' 2>/dev/null)"
+  RUN_STATE="${RUN_STATE:-unreadable}"
+  case "$RUN_STATE" in
+    completed\ *) break ;;
+  esac
+  printf '  watch dropped (rc=%s, run: %s); re-attaching\n' "$WATCH_RC" "$RUN_STATE" >&2
+  sleep 20
+done
+# One line, written once: the ledger file's shape stays what readers expect,
+# even though the loop above may have run several watches.
 printf 'WATCH_EXIT=%s\n' "$WATCH_RC" >> "$LOG"
+
+case "$RUN_STATE" in
+  completed\ success) RUN_OK=0 ;;
+  completed\ *)       RUN_OK=1 ;;
+  *)                  RUN_OK=2 ;;
+esac
 
 echo
 echo "== result =="
 grep -E '^[✓X]' "$LOG" | sort -u
 printf 'WATCH_EXIT=%s\n' "$WATCH_RC"
+printf 'RUN_STATE=%s\n' "$RUN_STATE"
+case "$RUN_OK" in
+  0) : ;;
+  1) printf 'the run finished with %s\n' "${RUN_STATE#completed }" >&2 ;;
+  *) echo 'could not read the final run state; open the Actions tab' >&2 ;;
+esac
 sed -n '/ANNOTATIONS/,$p' "$LOG" | grep '^!' | sed 's/^/  /'
 
 # ------------------------------------------------------------------- sampling
 if [ "$SAMPLE" -eq 1 ]; then
   echo
   echo "== backend-tests sample (reference: docs/ops/CI_TIMING.md section 4.2) =="
-  JOB_ID="$(gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID/jobs" \
-              --jq '.jobs[] | select(.name=="backend-tests") | .id' 2>/dev/null)"
+  JOB_ID=""
+  for attempt in $(seq 1 5); do
+    JOB_ID="$(gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID/jobs" \
+                --jq '.jobs[] | select(.name=="backend-tests") | .id' 2>/dev/null)"
+    [ -n "$JOB_ID" ] && break
+    sleep 5
+  done
   if [ -z "$JOB_ID" ]; then
-    echo "no backend-tests job in this run" >&2
+    # "not listed yet" and "not in this workflow" are different problems; the
+    # run's own state is what tells them apart.
+    case "$RUN_STATE" in
+      completed\ *) echo "no backend-tests job in this completed run -- check the workflow file" >&2 ;;
+      *)            printf 'backend-tests job not listed yet (run: %s); sample by hand later\n' "$RUN_STATE" >&2 ;;
+    esac
   else
     SUMMARY="$(gh api "repos/$REPO_SLUG/actions/jobs/$JOB_ID/logs" 2>/dev/null \
                  | grep -oE '[0-9]+ passed, [0-9]+ skipped.* in [0-9.]+s' | tail -1)"
@@ -186,3 +233,7 @@ else:
     fi
   fi
 fi
+
+# Exit status follows the run, not the watcher: 0 green, 1 red or cancelled,
+# 2 could not read the final state.
+exit "$RUN_OK"

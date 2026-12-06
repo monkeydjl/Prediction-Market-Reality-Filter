@@ -62,14 +62,13 @@ to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
 again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
 calibrated rather than fitted. One caveat travels with it: the within-witness
-floor is not global -- 1.33 % at 19 s, 2.89 % at 11 s, 3.38 % at 12 s, 8.88 % at
-14 s, 9.61 % at 10 s -- so a same-machine comparison can only claim a change
+floor is not global -- 1.33 % at 19 s, 2.89 % at 11 s, 3.38 % at 12 s, 9.61 % at
+10 s, 10.35 % at 14 s -- so a same-machine comparison can only claim a change
 above its own class's floor. Section 7.4 has the tables,
 plus the leave-one-out check that shows how thin the margin is. Note the two
-ends: the widest, 9.61 %, still sits inside what rounding alone allows at a
-10 s denominator (10.53 %), while the 14 s class at 8.88 % exceeds its own
-7.41 % bound -- in this batch only: the old window's three 14 s runs span
-4.58 %, inside it.
+ends: 9.61 % at 10 s still sits inside what rounding alone allows at that
+denominator (10.53 %), while 10.35 % at 14 s exceeds its own 7.41 % bound --
+in this batch only: the old window's three 14 s runs span 4.58 %, inside it.
 
 Two costs stay real. The witness is quantised, and whole seconds is the whole
 story: one reading is uncertain by 0.5 s, i.e. 0.5/n (2.4-5 % over a 10-21 s

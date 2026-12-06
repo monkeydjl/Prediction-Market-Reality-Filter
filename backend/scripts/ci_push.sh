@@ -25,13 +25,15 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 PY="$ROOT/.venv/Scripts/python.exe"
 [ -x "$PY" ] || PY="python"
 
-DRY=0; SAMPLE=0; GATES=0; GATES_ONLY=0
+DRY=0; SAMPLE=0; GATES=0; GATES_ONLY=0; REHEARSE=""; WATCH_MODE="gh"; WATCH_SLEEP=20
 for arg in "$@"; do
   case "$arg" in
     --dry-run)    DRY=1 ;;
     --sample)     SAMPLE=1 ;;
     --gates)      GATES=1 ;;
     --gates-only) GATES_ONLY=1 ;;
+    # hidden test hook; see the comment at the branch below -- not in --help
+    --_rehearse=*) REHEARSE="${arg#--_rehearse=}"; WATCH_MODE="api"; WATCH_SLEEP=1 ;;
     -h|--help) awk 'NR>1 && /^#/ {print; next} NR>1 {exit}' "${BASH_SOURCE[0]}"; exit 0 ;;
     *) printf 'unknown argument: %s\n' "$arg" >&2; exit 2 ;;
   esac
@@ -60,6 +62,88 @@ if [ "$GATES_ONLY" -eq 1 ]; then
 fi
 
 cd "$ROOT" || exit 1
+
+# ------------------------------------------------------- watch one run, report
+# ``gh run watch`` gives up on a transient API blip while the run is still
+# going, and its exit code then says "failed" about a run that is fine. So that
+# exit code is only a hint: after every attempt ask the run itself, and only a
+# *completed* run ends the loop. A red run is reported red; a dropped watch is
+# not a verdict at all. Extracted into a function so the rehearse hook below can
+# drive this exact path without pushing.
+watch_and_report() {
+  local attempt state_read
+  LOG="$ROOT/.workbuddy/tmp/ci_push_${HEAD_SHORT}.log"
+  : > "$LOG"
+  WATCH_RC=0
+  RUN_STATE="unreadable"
+  for attempt in $(seq 1 20); do
+    if [ "$WATCH_MODE" = "api" ]; then
+      # rehearse mode: a deliberately broken request, i.e. the failure an API
+      # blip produces -- but the state read below is the real one.
+      gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID/__rehearse__" >> "$LOG" 2>&1
+    else
+      gh run watch "$RUN_ID" --exit-status >> "$LOG" 2>&1
+    fi
+    WATCH_RC=$?
+    # gh api prints error bodies (the 404 JSON) on *stdout*, so a failed read has
+    # to be rejected twice: by its exit code, and by the shape of what came back.
+    # Without this, "Not Found" would flow into RUN_STATE and be printed as one.
+    state_read="$(gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID" \
+                    --jq '.status + " " + (.conclusion // "-")' 2>/dev/null)"
+    if [ $? -ne 0 ] || [ -z "$state_read" ]; then
+      RUN_STATE="unreadable"
+    else
+      case "$state_read" in
+        completed\ *|in_progress*|queued*|waiting*|requested*|pending*)
+          RUN_STATE="$state_read" ;;
+        *) RUN_STATE="unreadable" ;;
+      esac
+    fi
+    case "$RUN_STATE" in
+      completed\ *) break ;;
+    esac
+    printf '  watch dropped (rc=%s, run: %s); re-attaching\n' "$WATCH_RC" "$RUN_STATE" >&2
+    sleep "$WATCH_SLEEP"
+  done
+  # One line, written once: the ledger file's shape stays what readers expect,
+  # even though the loop above may have run several watches.
+  printf 'WATCH_EXIT=%s\n' "$WATCH_RC" >> "$LOG"
+
+  case "$RUN_STATE" in
+    completed\ success) RUN_OK=0 ;;
+    completed\ *)       RUN_OK=1 ;;
+    *)                  RUN_OK=2 ;;
+  esac
+
+  echo
+  echo "== result =="
+  grep -E '^[✓X]' "$LOG" | sort -u
+  printf 'WATCH_EXIT=%s\n' "$WATCH_RC"
+  printf 'RUN_STATE=%s\n' "$RUN_STATE"
+  case "$RUN_OK" in
+    0) : ;;
+    1) printf 'the run finished with %s\n' "${RUN_STATE#completed }" >&2 ;;
+    *) echo 'could not read the final run state; open the Actions tab' >&2 ;;
+  esac
+  sed -n '/ANNOTATIONS/,$p' "$LOG" | grep '^!' | sed 's/^/  /'
+  return 0
+}
+
+# Hidden fault-injection hook. It is deliberately absent from --help, which only
+# prints the leading comment block; the comment lives down here for that reason.
+# It rehearses the watch loop against a run that already exists, without pushing
+# and without touching a commit: every "watch" call becomes a broken ``gh api``
+# request, while the state read stays real. That is the one property worth
+# testing -- the verdict must come from the run, never from the watcher.
+#   backend/scripts/ci_push.sh --_rehearse=<run_id>
+# Sampling is skipped here on purpose: this hook tests the loop, not the triple.
+if [ -n "$REHEARSE" ]; then
+  RUN_ID="$REHEARSE"
+  HEAD_SHORT="rehearse"
+  echo "== rehearse: 'gh run watch' is replaced by a broken gh api call =="
+  watch_and_report
+  exit "$RUN_OK"
+fi
 
 # ---------------------------------------------------------------- preconditions
 REMOTE_REF="$(git rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null)"
@@ -139,48 +223,7 @@ fi
 echo "run $RUN_ID  ->  https://github.com/$REPO_SLUG/actions/runs/$RUN_ID"
 
 # ------------------------------------------------------------------- watch it
-# ``gh run watch`` gives up on a transient API blip while the run is still
-# going, and its exit code then says "failed" about a run that is fine. So the
-# exit code is only a hint: after every attempt ask the run itself, and only a
-# *completed* run ends the loop. A red run is reported red; a dropped watch is
-# not a verdict at all.
-LOG="$ROOT/.workbuddy/tmp/ci_push_${HEAD_SHORT}.log"
-: > "$LOG"
-WATCH_RC=0
-RUN_STATE="unreadable"
-for attempt in $(seq 1 20); do
-  gh run watch "$RUN_ID" --exit-status >> "$LOG" 2>&1
-  WATCH_RC=$?
-  RUN_STATE="$(gh api "repos/$REPO_SLUG/actions/runs/$RUN_ID" \
-                 --jq '.status + " " + (.conclusion // "-")' 2>/dev/null)"
-  RUN_STATE="${RUN_STATE:-unreadable}"
-  case "$RUN_STATE" in
-    completed\ *) break ;;
-  esac
-  printf '  watch dropped (rc=%s, run: %s); re-attaching\n' "$WATCH_RC" "$RUN_STATE" >&2
-  sleep 20
-done
-# One line, written once: the ledger file's shape stays what readers expect,
-# even though the loop above may have run several watches.
-printf 'WATCH_EXIT=%s\n' "$WATCH_RC" >> "$LOG"
-
-case "$RUN_STATE" in
-  completed\ success) RUN_OK=0 ;;
-  completed\ *)       RUN_OK=1 ;;
-  *)                  RUN_OK=2 ;;
-esac
-
-echo
-echo "== result =="
-grep -E '^[✓X]' "$LOG" | sort -u
-printf 'WATCH_EXIT=%s\n' "$WATCH_RC"
-printf 'RUN_STATE=%s\n' "$RUN_STATE"
-case "$RUN_OK" in
-  0) : ;;
-  1) printf 'the run finished with %s\n' "${RUN_STATE#completed }" >&2 ;;
-  *) echo 'could not read the final run state; open the Actions tab' >&2 ;;
-esac
-sed -n '/ANNOTATIONS/,$p' "$LOG" | grep '^!' | sed 's/^/  /'
+watch_and_report
 
 # ------------------------------------------------------------------- sampling
 if [ "$SAMPLE" -eq 1 ]; then

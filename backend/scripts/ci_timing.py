@@ -67,7 +67,7 @@ floor is not global -- 1.33 % at 19 s, 2.89 % at the 11 s triplet, 3.14 % at the
 only claim a change above its own class's floor. Section 7.4 has the tables,
 plus the leave-one-out check that shows how thin the margin is. Note the two
 ends: the widest, 9.61 %, still sits inside what rounding alone allows at a
-10 s denominator (10.53 %), while the 14 s triplet at 8.88 % exceeds its own
+10 s denominator (10.53 %), while the 14 s class at 8.88 % exceeds its own
 7.41 % bound -- in this batch only: the old window's three 14 s runs span
 4.58 %, inside it.
 

@@ -237,6 +237,24 @@ echo "run $RUN_ID  ->  https://github.com/$REPO_SLUG/actions/runs/$RUN_ID"
 # ------------------------------------------------------------------- watch it
 watch_and_report
 
+# ------------------------------------------------------- read one job's log
+# The log is a second network call, and it fails on its own schedule. On run
+# 47668071480 one EOF here threw away an otherwise complete sample: the job-id
+# listing above had already succeeded, and only that loop had retries. A
+# finished job's log is immutable, so retrying cannot read a half-written file.
+# Kept as a function so a drill can source exactly this text and drive it with a
+# stub ``gh`` -- no push, no run, no hand-copied body.
+read_job_log() {              # $1 = job id -> LOG_TEXT, returns 1 if unreadable
+  local attempt
+  LOG_TEXT=""
+  for attempt in $(seq 1 5); do
+    LOG_TEXT="$(gh api "repos/$REPO_SLUG/actions/jobs/$1/logs" 2>/dev/null)"
+    [ -n "$LOG_TEXT" ] && break
+    sleep 5
+  done
+  [ -n "$LOG_TEXT" ]
+}
+
 # ------------------------------------------------------------------- sampling
 if [ "$SAMPLE" -eq 1 ]; then
   echo
@@ -255,14 +273,24 @@ if [ "$SAMPLE" -eq 1 ]; then
       completed\ *) echo "no backend-tests job in this completed run -- check the workflow file" >&2 ;;
       *)            printf 'backend-tests job not listed yet (run: %s); sample by hand later\n' "$RUN_STATE" >&2 ;;
     esac
+  elif ! read_job_log "$JOB_ID"; then
+    # Until 2026-12-06 the next branch's message covered two different failures:
+    # a dropped connection (nothing read) and a log that read fine but no longer
+    # matches the pattern. They need different actions, so they have different
+    # messages now -- and both print the job id, because fetching it by hand is
+    # the one thing still possible.
+    printf 'job log unreadable after 5 tries (job %s, run %s); fetch by hand:\n' \
+      "$JOB_ID" "$RUN_ID" >&2
+    printf '  gh api repos/%s/actions/jobs/%s/logs\n' "$REPO_SLUG" "$JOB_ID" >&2
   else
-    SUMMARY="$(gh api "repos/$REPO_SLUG/actions/jobs/$JOB_ID/logs" 2>/dev/null \
+    SUMMARY="$(printf '%s\n' "$LOG_TEXT" \
                  | grep -oE '[0-9]+ passed, [0-9]+ skipped.* in [0-9.]+s' | tail -1)"
     WITNESS="$(gh api "repos/$REPO_SLUG/actions/jobs/$JOB_ID" \
                  --jq '[.steps[] | select(.name=="Type-check backend (mypy)")] | first
                        | ((.completed_at|fromdate) - (.started_at|fromdate))' 2>/dev/null)"
     if [ -z "$SUMMARY" ]; then
-      echo "could not read the pytest summary line; sample by hand" >&2
+      printf 'job %s log read (%s chars) but no pytest summary line; sample by hand\n' \
+        "$JOB_ID" "${#LOG_TEXT}" >&2
     else
       printf '%s\n' "$SUMMARY"
       echo "witness_s (mypy step box): ${WITNESS:-?}"

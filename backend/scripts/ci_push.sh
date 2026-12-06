@@ -71,7 +71,7 @@ cd "$ROOT" || exit 1
 # not a verdict at all. Extracted into a function so the rehearse hook below can
 # drive this exact path without pushing.
 watch_and_report() {
-  local attempt state_read
+  local attempt state_read ANNOT ANNOT_TOTAL ANNOT_UNIQ
   LOG="$ROOT/.workbuddy/tmp/ci_push_${HEAD_SHORT}.log"
   : > "$LOG"
   WATCH_RC=0
@@ -125,7 +125,19 @@ watch_and_report() {
     1) printf 'the run finished with %s\n' "${RUN_STATE#completed }" >&2 ;;
     *) echo 'could not read the final run state; open the Actions tab' >&2 ;;
   esac
-  sed -n '/ANNOTATIONS/,$p' "$LOG" | grep '^!' | sed 's/^/  /'
+  # Annotations repeat: ``gh run watch`` reprints the same notice on every poll,
+  # so one run produced 173 lines carrying four distinct ones. Dedupe, and say
+  # how much was folded away -- that count is the evidence they were repeats.
+  # (The ✓ lines above already do this; this block used not to, and the two
+  # shapes disagreeing inside one section is how it went unnoticed.)
+  ANNOT="$(sed -n '/ANNOTATIONS/,$p' "$LOG" | grep '^!' || true)"
+  if [ -n "$ANNOT" ]; then
+    ANNOT_TOTAL="$(printf '%s\n' "$ANNOT" | wc -l | tr -d ' ')"
+    ANNOT_UNIQ="$(printf '%s\n' "$ANNOT" | sort -u | wc -l | tr -d ' ')"
+    printf '%s\n' "$ANNOT" | sort -u | sed 's/^/  /'
+    [ "$ANNOT_TOTAL" -ne "$ANNOT_UNIQ" ] \
+      && printf '  (%s annotation lines -> %s unique)\n' "$ANNOT_TOTAL" "$ANNOT_UNIQ"
+  fi
   return 0
 }
 

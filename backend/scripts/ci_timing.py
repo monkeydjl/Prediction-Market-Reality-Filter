@@ -62,7 +62,7 @@ to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
 again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
 calibrated rather than fitted. One caveat travels with it: the within-witness
-floor is not global -- 1.33 % at 19 s, 2.89 % at 11 s, 10.35 % at 14 s, 4.66 % at
+floor is not global -- 1.33 % at 19 s, 2.89 % at 11 s, 10.35 % at 14 s, 4.70 % at
 12 s, 9.61 % at 10 s, 6.27 % at 15 s -- so a same-machine comparison can only
 claim a change above its own class's floor. That floor is a threshold only where
 it is well under the rounding bound its denominator allows: measured/allowable

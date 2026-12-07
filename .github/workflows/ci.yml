@@ -126,7 +126,12 @@ jobs:
         # -rs prints every skipped test with its reason. Without it the log says
         # only "6873 passed, 18 skipped" and the difference between the runner
         # and a developer machine has to be deduced rather than read (§53.151).
-        run: pytest -rs tests/ --cov=app --cov-report=term-missing --cov-report=xml
+        # --durations=0 prints every test's own time. That is the raw material
+        # for a same-run witness: pytest times the work itself, so a frozen
+        # subset of these numbers carries hundredths of a second while the mypy
+        # step's box carries whole seconds. Output only -- the step's own box,
+        # and therefore every number recorded before this flag, is unchanged.
+        run: pytest -rs tests/ --durations=0 --cov=app --cov-report=term-missing --cov-report=xml
 
   frontend-tests:
     runs-on: ubuntu-latest

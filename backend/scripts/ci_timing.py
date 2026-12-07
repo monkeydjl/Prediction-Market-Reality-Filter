@@ -64,7 +64,11 @@ again -- not the formula returning the current value: 1.25 fails on it by
 calibrated rather than fitted. One caveat travels with it: the within-witness
 floor is not global -- 1.33 % at 19 s, 2.89 % at 11 s, 10.35 % at 14 s, 4.66 % at
 12 s, 9.61 % at 10 s, 6.27 % at 15 s -- so a same-machine comparison can only
-claim a change above its own class's floor. Section 7.4 has the tables,
+claim a change above its own class's floor. That floor is a threshold only where
+it is well under the rounding bound its denominator allows: measured/allowable
+is 0.25 at 19 s, 0.30 at 11 s, 0.54 at 12 s, 0.91 at 10 s and 15 s, 1.40 at 14 s
+-- past about 0.75 the width is mostly rounding (quote the bound as well), past
+1 it belongs to the batch and not to the class. Section 7.4 has the tables,
 plus the leave-one-out check that shows how thin the margin is. Note the ends:
 9.61 % at 10 s still sits inside what rounding alone allows at that denominator
 (10.53 %), 6.27 % at 15 s clears its own 6.90 % bound by only 0.63 pp, and

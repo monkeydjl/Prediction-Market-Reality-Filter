@@ -63,17 +63,18 @@ again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
 calibrated rather than fitted. One caveat travels with it: the within-witness
 floor is not global -- 2.81 % at 19 s, 4.98 % at 11 s, 10.35 % at 14 s, 4.70 % at
-12 s, 9.61 % at 10 s, 6.27 % at 15 s -- so a same-machine comparison can only
+12 s, 9.61 % at 10 s, 14.43 % at 15 s -- so a same-machine comparison can only
 claim a change above its own class's floor. That floor is a threshold only where
 it is well under the rounding bound its denominator allows: measured/allowable
-is 0.52 at 19 s and 11 s, 0.54 at 12 s, 0.91 at 10 s and 15 s, 1.40 at 14 s
+is 0.52 at 19 s and 11 s, 0.54 at 12 s, 0.91 at 10 s, 1.40 at 14 s, 2.09 at 15 s
 -- past about 0.75 the width is mostly rounding (quote the bound as well), past
 1 it belongs to the batch and not to the class. Section 7.4 has the tables,
 plus the leave-one-out check that shows how thin the margin is. Note the ends:
 9.61 % at 10 s still sits inside what rounding alone allows at that denominator
-(10.53 %), 6.27 % at 15 s clears its own 6.90 % bound by only 0.63 pp, and
-10.35 % at 14 s exceeds its own 7.41 % bound --
-in this batch only: the old window's three 14 s runs span 4.58 %, inside it.
+(10.53 %); the other two exceed their own bound -- 10.35 % at 14 s against
+7.41 %, in this batch only (the old window's three 14 s runs span 4.58 %,
+inside it), and 14.43 % at 15 s against 6.90 %, where the same witness bucket
+holds a 334 s and a 382 s pytest run (14.4 % apart).
 
 Two costs stay real. The witness is quantised, and whole seconds is the whole
 story: one reading is uncertain by 0.5 s, i.e. 0.5/n (2.4-5 % over a 10-21 s

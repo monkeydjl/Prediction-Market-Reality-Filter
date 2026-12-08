@@ -66,13 +66,13 @@ floor is not global -- 3.69 % at 19 s, 4.98 % at 11 s, 10.35 % at 14 s, 4.70 % a
 12 s, 9.61 % at 10 s, 14.58 % at 15 s, 1.48 % at 20 s, 2.39 % at 18 s, 13.57 %
 at 13 s -- so a same-machine comparison can only claim a change above its own
 class's floor.
-13 s is the only two-point entry left, which earns it a row and not a floor: thin
-readings have been overturned three times here (0.13 % to 14.43 %, 2.03 % to
-4.98 %, and 13 s from a lone 3.2030 to a pair 13.57 % apart the moment a fresh run
-landed in the same bucket). The two third-point cases then went opposite ways:
+No entry is a two-point one now, which is what makes their thin-reading history
+worth keeping: readings were overturned three times here (0.13 % to 14.43 %,
+2.03 % to 4.98 %, and 13 s from a lone 3.2030 to a pair 13.57 % apart the moment a
+fresh run landed in the same bucket). The third-point cases then went both ways --
 20 s's landed inside (1.48 % did not move), 18 s's landed outside (2.07 % to
-2.39 %). A thin reading is provisional *usually*, not always -- which is why it
-earns a row and not a floor.
+2.39 %), 13 s's third landed inside (13.57 % stands, still R 1.70). A thin reading
+is provisional *usually*, not always; either way it earns a row and not a floor.
 That floor is a threshold only where it is well under the rounding bound its
 denominator allows: measured/allowable is 0.68 at 19 s, 0.52 at 11 s, 0.54 at
 12 s, 0.91 at 10 s, 1.40 at 14 s, 2.11 at 15 s, 0.29 at 20 s, 0.42 at 18 s,

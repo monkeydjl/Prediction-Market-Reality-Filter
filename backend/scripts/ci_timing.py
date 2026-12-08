@@ -61,7 +61,19 @@ A second, disjoint window re-measured it -- section 7.4: eight runs, 2026-12-01
 to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
 again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
-calibrated rather than fitted. One caveat travels with it: the within-witness
+calibrated rather than fitted.
+
+A third window closed the question for now -- section 7.6: forty-two runs,
+2026-12-03 to 12-08, closed at ``f620ea5``. Its spread is 1.270854 and the
+formula would ask for 1.35, but the minimum (2.9578) is a single reading: the
+next-lowest is 3.1390, 6.13 % away, past the 5 % rule that settles an end.
+Skipping that end gives 3.7589 / 3.1390 == 1.197479 -- 1.30 again, so the
+constant holds at the price of being a *lower bound*: a second reading within
+5 % of 2.9578 (<= 3.1057) would move it to 1.35. Forty-two samples produced
+none and the measured rate is 1 in 42, which is why the window was closed on
+the stopping rule rather than on a confirmation.
+
+One caveat travels with it: the within-witness
 floor is not global -- 3.69 % at 19 s, 4.98 % at 11 s, 10.35 % at 14 s, 4.70 % at
 12 s, 9.61 % at 10 s, 14.58 % at 15 s, 1.48 % at 20 s, 2.39 % at 18 s, 13.57 %
 at 13 s -- so a same-machine comparison can only claim a change above its own
@@ -135,6 +147,15 @@ from dataclasses import dataclass
 #: 1.70 and would need 1.80 -- that gap is what dividing the witness buys.
 #: Lowering this below the measurements turns real noise into a "signal";
 #: ``tests/test_ci_timing.py`` pins that it covers what was seen.
+#: The third window (2026-12-03 .. 12-08, forty-two runs, closed at
+#: ``f620ea5``) re-measured it: 2.9578 .. 3.7589, spread 1.270854. The
+#: formula would ask for 1.35, but its minimum is a *single* reading -- the
+#: next-lowest is 3.1390, 6.13 % away, past the 5 % that settles an end
+#: (docs section 7.6). Skipping that end gives 3.7589 / 3.1390 == 1.197479,
+#: i.e. 1.30 again, so the constant holds -- as a *lower bound*: a second
+#: reading within 5 % of 2.9578 (<= 3.1057) would move it to 1.35. Forty-two
+#: samples produced none, and the measured rate (1 in 42) is why the window
+#: was closed on the stopping rule rather than on a confirmation.
 NOISE_RATIO = 1.30
 
 

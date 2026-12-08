@@ -33,6 +33,7 @@ faster", and both of its directions are equally unsupported by one pair.
 from __future__ import annotations
 
 import itertools
+import math
 import unittest
 
 from scripts import ci_timing
@@ -176,6 +177,49 @@ class SummariseTests(unittest.TestCase):
         for bad in (1.0, 0.9):
             with self.subTest(band=bad), self.assertRaises(ValueError):
                 ci_timing.is_noise(baseline, current, band=bad)
+
+
+class ClosedWindowTests(unittest.TestCase):
+    """The third window (closed 2026-12-08 at ``f620ea5``) must stay inside the band.
+
+    ``ObservedNoiseTests.OBSERVED`` deliberately keeps the fifteen runs that *set*
+    the constant -- it is provenance, not the latest population. This class pins the
+    latest population instead: the two ends of the forty-two-run window, whose range
+    is what the band has to cover.
+    """
+
+    #: ``d159daa`` (439.58 s at a 21 s witness) and ``3cc6739`` (266.02 s at 10 s),
+    #: both 7077 elements -- the window's min and max on the normalised metric.
+    EXTREMES = (
+        ("d159daa", 439.58, 7077, 21.0),
+        ("3cc6739", 266.02, 7077, 10.0),
+    )
+
+    def extremes(self) -> list[ci_timing.Sample]:
+        return [
+            ci_timing.Sample(seconds, elements, witness)
+            for _, seconds, elements, witness in self.EXTREMES
+        ]
+
+    def test_the_band_covers_the_closed_window(self):
+        stats = ci_timing.summarise(self.extremes())
+        self.assertAlmostEqual(stats["min"], 2.9578, places=4)
+        self.assertAlmostEqual(stats["max"], 3.7589, places=4)
+        self.assertAlmostEqual(stats["spread"], 1.270854, places=5)
+        self.assertGreaterEqual(ci_timing.NOISE_RATIO, stats["spread"])
+        self.assertTrue(ci_timing.is_noise(self.extremes()[0], self.extremes()[1]))
+
+    def test_the_formula_would_ask_for_more_so_this_is_a_lower_bound(self):
+        """The whole range asks 1.35; 1.30 is the rule's answer, not the formula's."""
+        full = ci_timing.summarise(self.extremes())
+        skipped = ci_timing.summarise(
+            [ci_timing.Sample(444.30, 7077, 20.0), ci_timing.Sample(266.02, 7077, 10.0)]
+        )
+        formula = math.ceil(full["spread"] * 1.05 / 0.05) * 0.05
+        self.assertAlmostEqual(formula, 1.35, places=6)
+        self.assertAlmostEqual(skipped["spread"], 1.197479, places=5)
+        self.assertLess(formula, 1.36)
+        self.assertGreater(formula, ci_timing.NOISE_RATIO)
 
 
 class CommandLineTests(unittest.TestCase):

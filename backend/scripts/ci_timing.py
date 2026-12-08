@@ -62,13 +62,16 @@ to 12-03, closed at ``8a6445a``. Its spread is 1.193990 and it lands on 1.30
 again -- not the formula returning the current value: 1.25 fails on it by
 0.0037. Independent data reaching the same constant is what makes this
 calibrated rather than fitted. One caveat travels with it: the within-witness
-floor is not global -- 3.19 % at 19 s, 4.98 % at 11 s, 10.35 % at 14 s, 4.70 % at
+floor is not global -- 3.69 % at 19 s, 4.98 % at 11 s, 10.35 % at 14 s, 4.70 % at
 12 s, 9.61 % at 10 s, 14.58 % at 15 s, 1.48 % at 20 s, 2.07 % at 18 s -- so a
 same-machine comparison can only claim a change above its own class's floor.
-The 20 s and 18 s entries are two points each, which earns them a row and not a
+The 18 s entry is the only two-point one left, which earns it a row and not a
 floor: n=2 has been overturned twice here (0.13 % to 14.43 %, 2.03 % to 4.98 %).
+20 s looked like the third case and turned into the counter-example -- its third
+point landed inside, so 1.48 % did not move. A two-point class flips on its third
+point *usually*; that is why the number still earns a row and not a floor.
 That floor is a threshold only where it is well under the rounding bound its
-denominator allows: measured/allowable is 0.59 at 19 s, 0.52 at 11 s, 0.54 at
+denominator allows: measured/allowable is 0.68 at 19 s, 0.52 at 11 s, 0.54 at
 12 s, 0.91 at 10 s, 1.40 at 14 s, 2.11 at 15 s, 0.29 at 20 s, 0.36 at 18 s --
 past about 0.75 the width is rounding (quote the bound as well), past 1 it
 belongs to the batch and not to the class. Section 7.4 has the tables,
